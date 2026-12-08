@@ -483,6 +483,15 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 .profileModel{font-size:17px;font-weight:600;display:block}
 .profileVersion{font-size:12px;color:var(--ink2)}
 .profileChangeInline{color:var(--blue);font-size:15px;font-weight:600;padding:8px;flex:0 0 auto}
+.resetScopeRow{padding:14px 16px 12px}
+.resetScopeLabel{font-size:13px;font-weight:600;color:var(--ink2)}
+.resetScopeRow .seg{margin:10px 0 8px}
+.resetScopeHint{font-size:12px;color:var(--ink2);line-height:1.5}
+.resetKeepRow{transition:opacity .2s}
+.resetKeepRow.isDisabled{opacity:.45}
+.resetApplyBtn{display:block;width:calc(100% - 32px);margin:8px 16px 0;min-height:48px;border-radius:12px;background:rgba(255,59,48,.12);color:var(--red);font-size:17px;font-weight:600}
+.resetApplyBtn:active{background:rgba(255,59,48,.2)}
+.resetApplyNote{text-align:center;font-size:12px;color:var(--ink3);padding:8px 16px 14px}
 .btnDanger{flex:0 0 auto;min-height:34px;padding:6px 16px;border-radius:100px;background:rgba(255,59,48,.12);color:var(--red);font-size:15px;font-weight:600}
 .profileChips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .profileChips span{font-size:12px;color:var(--ink2);background:var(--fill);border-radius:100px;padding:3px 10px}
@@ -661,9 +670,10 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 <div class="softNote">研究用记录器（CAN 研究记录、驾驶员监控抓包）在「实验室」里。</div>
 <div class="sectionhead"><div class="sectiontitle">重置</div><div class="sectionnote">红色为破坏性操作</div></div>
 <section class="card">
-<div class="labControlRow"><div><div class="labControlTitle">重置范围</div><div class="labControlSub" id="resetScopeDesc">只清除功能开关，保留车型与 Wi-Fi</div></div><select aria-label="重置范围" class="selectArrow labSelect" id="resetScope"><option value="settings">仅功能设置</option><option value="config">功能 + 车辆配置 + Wi-Fi</option></select></div>
-<div class="listrow"><div><div class="listkey">保留 S3XY 数据</div><div class="listdesc" id="resetKeepS3xyDesc">保留已配对按键、映射与 BLE 绑定</div></div><label class="toggle"><input aria-label="保留 S3XY 数据" id="resetKeepS3xy" type="checkbox" checked/><span class="track"></span></label></div>
-<div class="listrow"><div><div class="listkey nvsDanger">执行重置</div><div class="listdesc" id="resetApplyDesc">会重启 P4CAN-Ultra，操作不可撤销</div></div><button class="btnDanger" id="resetApplyBtn" type="button">重置</button></div>
+<div class="resetScopeRow"><div class="resetScopeLabel">重置范围</div><div class="seg" id="resetScopeSeg" role="group" aria-label="重置范围"><button type="button" data-scope="settings" aria-pressed="true">仅功能设置</button><button type="button" data-scope="config" aria-pressed="false">含车辆与 Wi-Fi</button></div><div class="resetScopeHint" id="resetScopeDesc">功能开关恢复默认；车型、Wi-Fi 与 S3XY 全部保留。</div></div>
+<div class="listrow resetKeepRow" id="resetKeepRow"><div><div class="listkey">保留 S3XY 数据</div><div class="listdesc" id="resetKeepS3xyDesc">保留已配对按键、映射与 BLE 绑定</div></div><label class="toggle"><input aria-label="保留 S3XY 数据" id="resetKeepS3xy" type="checkbox" checked/><span class="track"></span></label></div>
+<button class="resetApplyBtn" id="resetApplyBtn" type="button">重置并重启</button>
+<div class="resetApplyNote">操作不可撤销 · 设备会自动重启</div>
 </section>
 </main>
 
@@ -2408,8 +2418,9 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
   q('tlsscRestoreToggle').onchange=e=>{if(e.target.checked){e.target.checked=false;q('restoreConfirmCheck').checked=false;q('confirmRestoreEnable').disabled=true;openModal('restoreWarningModal')}else{post('/api/features/tlssc-restore?enabled=0').then(r=>r.json()).then(applyFeatures).catch(()=>refreshFeatures())}};
   q('restoreConfirmCheck').onchange=e=>q('confirmRestoreEnable').disabled=!e.target.checked;q('cancelRestoreEnable').onclick=()=>{closeModal('restoreWarningModal');refreshFeatures()};q('confirmRestoreEnable').onclick=async()=>{if(!q('restoreConfirmCheck').checked)return;try{const r=await post('/api/features/tlssc-restore?enabled=1');applyFeatures(await r.json());closeModal('restoreWarningModal')}catch(e){;refreshFeatures()}};
 
+  let resetScope='settings';
   q('resetApplyBtn').onclick=()=>{
-    const scope=q('resetScope').value,keepS3xy=q('resetKeepS3xy').checked;
+    const scope=resetScope,keepS3xy=q('resetKeepS3xy').checked;
     let plan;
     if(scope==='settings') plan={url:'/api/system/reset-settings',title:'正在重置功能设置',sub:'保留车型配置、Wi-Fi 设置与 S3XY 蓝牙数据。',summary:'功能开关将恢复默认。\n车型配置、Wi-Fi 设置和 S3XY 数据都会保留。'};
     else if(keepS3xy) plan={url:'/api/system/reset-nvs-keep-ble',title:'正在重置配置',sub:'清除车型配置、Wi-Fi 与功能设置，保留 S3XY 设备表、映射与 BLE 绑定。\n请重新连接默认的 P4CAN-Ultra Wi-Fi 并重新选择车型。',summary:'将清除：车型配置、Wi-Fi 设置、功能开关、诊断记录。\n将保留：S3XY 设备表、映射、BLE 绑定。'};
@@ -2425,12 +2436,24 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
     };
   };
   function resetScopeSync(){
-    const scope=q('resetScope').value;
-    q('resetKeepS3xy').disabled=(scope==='settings');
-    q('resetScopeDesc').textContent=scope==='settings'?'只清除功能开关，保留车型与 Wi-Fi':'清除功能、车辆配置与 Wi-Fi，设备重启后需重新选车型';
-    q('resetKeepS3xyDesc').textContent=scope==='settings'?'此范围下 S3XY 数据始终保留':'保留已配对按键、映射与 BLE 绑定';
+    const settingsOnly=resetScope==='settings';
+    q('resetKeepS3xy').disabled=settingsOnly;
+    q('resetKeepRow').classList.toggle('isDisabled',settingsOnly);
+    q('resetScopeDesc').textContent=settingsOnly
+      ?'功能开关恢复默认；车型、Wi-Fi 与 S3XY 全部保留。'
+      :'清除功能、车辆配置与 Wi-Fi；重启后需重新选择车型并重连 Wi-Fi。';
+    q('resetKeepS3xyDesc').textContent=settingsOnly
+      ?'此范围下 S3XY 数据始终保留'
+      :'保留已配对按键、映射与 BLE 绑定';
   }
-  q('resetScope').onchange=resetScopeSync;resetScopeSync();
+  document.querySelectorAll('#resetScopeSeg button').forEach(function(b){
+    b.onclick=function(){
+      resetScope=b.dataset.scope;
+      document.querySelectorAll('#resetScopeSeg button').forEach(function(x){x.setAttribute('aria-pressed',String(x.dataset.scope===resetScope))});
+      resetScopeSync();
+    };
+  });
+  resetScopeSync();
   q('migrationContinueBtn').onclick=()=>closeModal('migrationNoticeModal');
 
   async function boot(){
