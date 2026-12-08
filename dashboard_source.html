@@ -2410,6 +2410,11 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
     }finally{s3xyMasterChangeBusy=false}
   }
   window.__applyS3xyMaster=applyS3xyMaster;
+  // The wireless panel wires its master switch from the top-level block, which
+  // cannot see this IIFE's closure: the callback threw "applyS3xyMaster is not
+  // defined" and the switch snapped back without ever posting. Same mistake as
+  // the lighting controls; export the name the callers actually use.
+  window.applyS3xyMaster=applyS3xyMaster;
   q('labMenuToggle').onchange=async e=>{const v=e.target.checked;try{const r=await post('/api/features/lab?enabled='+(v?1:0));applyFeatures(await r.json());}catch(x){e.target.checked=!v;}};
   q('doorCancelToggle').onchange=async e=>{const v=e.target.checked;try{const r=await post('/api/features/door-cancel?enabled='+(v?1:0));applyFeatures(await r.json());}catch(x){e.target.checked=!v;}};
   q('s3xyFeatureToggle').onchange=async e=>{const v=e.target.checked;await applyS3xyMaster(v)};
