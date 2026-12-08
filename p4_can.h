@@ -195,6 +195,25 @@ static esp_err_t p4CanSendFrame(const CanFrame *in) {
   else __atomic_add_fetch(&p4CanTxRejected[bus], 1U, __ATOMIC_RELAXED);
   return err;
 }
+// 上电抢发专用（免重启 nr4/nr5）：只要求 CAN B 自己在跑，**不要求三路全部
+// 新鲜**。免重启的全部前提就是「趁车机还没起来先把 0x331 铺到总线上」，而
+// 那一刻 CAN C 必然一个报文都没收到，p4CanAllRunning() 里的 p4CanExtraFresh
+// 还是 false —— 常规通道于是每次都返回 INVALID_STATE。开机日志里
+// "boot prime done burst=6" 看着像发了，实际 replayOk 一直是 0：六帧全部
+// 被这道门挡掉，车机该重启还是重启。
+// 这里只放行「CAN B 已 online」这一条，其余安全闸门（管理员挂起、TX 屏障锁、
+// twaiReady、帧数上限、TEC 闸门）仍由调用方把关。
+static esp_err_t p4CanSendBBootPrime(const twai_message_t *f, TickType_t wait = 0) {
+  const uint8_t bus = p4CanBusB();
+  if (!f || f->data_length_code > 8 ||
+      f->identifier > (f->extd ? 0x1fffffffUL : 0x7ffUL)) return ESP_ERR_INVALID_ARG;
+  if (!p4CanOnline[bus] || !p4CanHandles[bus]) return ESP_ERR_INVALID_STATE;
+  const esp_err_t err = twai_transmit_v2(p4CanHandles[bus], f, wait);
+  if (err == ESP_OK) __atomic_add_fetch(&p4CanTxAccepted[bus], 1U, __ATOMIC_RELAXED);
+  else __atomic_add_fetch(&p4CanTxRejected[bus], 1U, __ATOMIC_RELAXED);
+  return err;
+}
+
 static esp_err_t p4CanSendB(const twai_message_t *f, TickType_t wait = 0) {
   const uint8_t bus = p4CanBusB();
   if (!f || f->data_length_code > 8 || f->identifier > (f->extd ? 0x1fffffffUL : 0x7ffUL)) return ESP_ERR_INVALID_ARG;

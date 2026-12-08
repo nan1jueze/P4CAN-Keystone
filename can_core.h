@@ -458,7 +458,8 @@ static esp_err_t canTxTwaiTransmitBootPrime(const twai_message_t *msg) {
   if (canTxAdministrativeHold) return ESP_ERR_INVALID_STATE;
   if (!canTxBarrierMutex || xSemaphoreTake(canTxBarrierMutex, 0) != pdTRUE) return ESP_ERR_TIMEOUT;
   esp_err_t err = ESP_ERR_INVALID_STATE;
-  if (!canTxAdministrativeHold && twaiReady) err = p4CanSendB(msg, 0);
+  // 走不要求「三路全新鲜」的通道：上电时 CAN C 还没有任何报文。
+  if (!canTxAdministrativeHold && twaiReady) err = p4CanSendBBootPrime(msg, 0);
   xSemaphoreGive(canTxBarrierMutex);
   return err;
 }

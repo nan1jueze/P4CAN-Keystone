@@ -103,6 +103,13 @@
 #define FEIFAN_EAP_NR_MAX_LATE_REARMS        1u  // nr5：每个唤醒周期最多再补一次
 #define FEIFAN_EAP_NR_BOOT_PRIME_FRAMES     3u  // 上电抢发帧数
 #define FEIFAN_EAP_NR_BOOT_PRIME_GAP_MS     2u  // 上电抢发帧间隔
+// 抢跑时总线通常还是静默的（本板 58 ms 就绪，车机要 2~3 s 才发报文）。
+// 向静默总线发帧收不到 ACK，每次让 TEC +8；到 255 就 BUS-OFF。所以这里用
+// TEC 做自适应闸门：低于阈值就继续抢跑，接近危险就停手，等车机起来、TEC
+// 随成功发送回落之后自动恢复。这样既能抢到车机锁存之前那一刻，又不会把
+// 控制器推进 BUS-OFF。上游没有这层保护，靠 600 帧上限兜底。
+#define FEIFAN_EAP_NR_TEC_LIMIT             96u  // 允许抢跑的最高 TEC
+#define FEIFAN_EAP_NR_BLIND_PERIOD_MS      500u  // 总线静默时的抢跑周期（2 Hz）
 
 enum EapNrArmReason : uint8_t {
   EAP_NR_ARM_NONE = 0,
@@ -145,6 +152,10 @@ static volatile uint32_t eapNrReplayFail = 0;
 static volatile uint32_t eapNrReplayBusy = 0;   // TX 屏障锁被别的注入占用（让位，非真失败）
 static volatile uint32_t eapNrReplaySkip = 0;   // 因门控/缺数据跳过的周期数
 static volatile uint32_t eapNrLastReplayMs = 0;
+// 上一次**尝试**的时刻（含失败）。节流按这个算，而不是只在成功时推进：
+// CAN TX 循环每几毫秒就调用一次 tick，如果只有成功才更新时间戳，失败就会
+// 每个 tick 重试一遍 —— 实测 replayBusy 涨到 6500、被拒 6499 次。
+static volatile uint32_t eapNrLastAttemptMs = 0;
 static volatile int16_t eapNrLastErr = 0;   // esp_err_t 高字节非零（如 TIMEOUT=0x107），int8_t 会截断
 static volatile uint32_t eapNrArmedMs = 0;      // 窗口起点（兼容旧字段）
 static volatile uint16_t eapNrBurst = 0;        // 本窗口已补发帧数
@@ -386,7 +397,7 @@ static void feifanEapNrObserve331(const twai_message_t &f) {
 }
 
 // 发一帧缓存的 0x331。返回 true 表示这一帧真的排进了发送队列。
-static bool eapNrTransmitOne() {
+static bool eapNrTransmitOne(bool blind) {
   if (!eapNrFrameValid || eapNrFrameLen == 0) return false;
   twai_message_t out = {};
   out.identifier = 0x331;
@@ -396,7 +407,12 @@ static bool eapNrTransmitOne() {
   for (uint8_t i = 0; i < eapNrFrameLen && i < 8; i++) out.data[i] = eapNrFrame[i];
 
   const uint32_t epoch = canTxEpochSnapshot();
-  const esp_err_t err = canTxTwaiTransmit(&out, epoch);
+  // 总线静默期走抢发通道。常规通道要求「至少一路总线上有新 RX」，而抢跑时
+  // barrier 必然是空的，于是每一帧都被判成 gate-closed —— 实测 tick 补发
+  // 53 帧全部失败、burst 白白增长，就是这么来的。抢发通道只校验管理员挂起、
+  // 互斥锁和 twaiReady，正是为「还没有任何 RX」这一刻设计的。
+  const esp_err_t err = blind ? canTxTwaiTransmitBootPrime(&out)
+                              : canTxTwaiTransmit(&out, epoch);
   eapNrLastErr = (int16_t)err;
   if (err == ESP_ERR_TIMEOUT) {
     // TX 屏障锁被别的注入短暂占用（爆闪/AP/维护等），本周期让位。
@@ -446,22 +462,11 @@ static void feifanEapNrBootPrime() {
   if (canTxAdministrativeHold || canUsbPassive()) return;
   if (!eapNrFrameValid || eapNrFrameLen == 0) return;
 
-  // 等总线活起来（最多 80 ms）。向死总线发帧收不到 ACK，会把 TEC 推高，
-  // 反复重试甚至可能把控制器推进 BUS-OFF —— 那样车醒的时候反而更糟。
-  // 只看状态里的待收帧数，不消费帧（RX 任务稍后启动会正常读）。
+  // 不再等总线活：抢跑的意义就是趁总线还静默时先把帧铺上去。等 80 ms 只会
+  // 每次都扑空（本板 58 ms 就绪、车机 2~3 s 才发报文），开机日志里那两条
+  // "boot prime skipped" 就是这么做出来的。这里只发 3 帧，TEC 增量约 24，
+  // 离 BUS-OFF（255）很远；后续持续抢跑由 tick 的 TEC 闸门控制节奏。
   const uint32_t t0 = (uint32_t)millis();
-  bool alive = false;
-  while ((uint32_t)(millis() - t0) < 80u) {
-    twai_status_info_t st = {};
-    if (p4CanHandles[p4CanBusB()] &&
-        twai_get_status_info_v2(p4CanHandles[p4CanBusB()], &st) == ESP_OK &&
-        st.msgs_to_rx > 0) { alive = true; break; }
-    delay(2);
-  }
-  if (!alive) {
-    P4CAN_SERIAL_PRINTLN("[EAP-NR] boot prime skipped: bus not alive within 80 ms");
-    return;
-  }
 
   const uint32_t now = (uint32_t)millis();
   if (!eapNrWindowOpen) eapNrOpenWindow(now, EAP_NR_ARM_BOOT, true);
@@ -476,6 +481,14 @@ static void feifanEapNrBootPrime() {
 }
 
 // ── 周期性补发：由 CAN B 任务的 service 段调用 ─────────────────
+// 抢跑闸门：TEC 接近 BUS-OFF 时停止发送，等总线活过来再继续。
+static bool eapNrTxBudgetOk() {
+  if (p4CanBusB() >= P4_CAN_COUNT || !p4CanHandles[p4CanBusB()]) return false;
+  twai_status_info_t st = {};
+  if (twai_get_status_info_v2(p4CanHandles[p4CanBusB()], &st) != ESP_OK) return false;
+  return st.tx_error_counter < FEIFAN_EAP_NR_TEC_LIMIT;
+}
+
 static void feifanEapNrTick() {
   const uint32_t now = (uint32_t)millis();
   // 冷启动重初始化 / 「无帧 → 被动等待唤醒」会把 CAN 任务整个停掉再重起。
@@ -549,11 +562,18 @@ static void feifanEapNrTick() {
   }
 
   if (!eapNrWindowOpen) {
-    if (!busAlive) return;   // 总线没报文：不向死总线补发
     if (eapNrStockSeenCycle) return;   // nr5：本轮车已说过话，不再补发
+    // 上电后的**第一个**窗口不等总线活。抢跑的全部意义就是在车机锁存 DAS
+    // 配置之前把帧铺上总线，而那一刻总线通常还是静的 —— 本板上电 58 ms 就绪，
+    // 车机要 2~3 s 才开始发报文。nr5 当初把 busAlive 前置放在这里，等于把
+    // 唯一抢得到的那次机会挡掉了：开机日志里两次 "boot prime skipped" 之后
+    // 就再也没有窗口，车机只能自己去锁存「封禁」状态。
+    // 向静默总线发帧的风险由 eapNrTxBudgetOk() 的 TEC 闸门兜住。
     if (!eapNrBootArmed) {
       eapNrBootArmed = true;
       eapNrOpenWindow(now, EAP_NR_ARM_BOOT, true);
+    } else if (!busAlive) {
+      return;   // 之后的重开窗口仍要求总线活着：不向死总线无限泵
     } else if (eapNrWasAsleep) {
       eapNrWasAsleep = false;
       eapNrOpenWindow(now, EAP_NR_ARM_WAKE, true);
@@ -571,11 +591,17 @@ static void feifanEapNrTick() {
   if (eapNrBurst >= FEIFAN_EAP_NR_MAX_FRAMES) { eapNrCloseWindow(now, EAP_NR_END_FRAMES); return; }
   if (!eapNrFrameValid || eapNrFrameLen == 0) { eapNrReplaySkip++; return; }
 
-  const uint32_t period = elapsed < FEIFAN_EAP_NR_FAST_MS ? FEIFAN_EAP_NR_FAST_PERIOD_MS
-                                                          : FEIFAN_EAP_NR_PERIOD_MS;
-  if (eapNrLastReplayMs && (uint32_t)(now - eapNrLastReplayMs) < period) return;
+  // 总线静默时降速抢跑（2 Hz）：既能把帧尽早铺上总线，又把 TEC 上涨速度
+  // 控制在安全范围；一旦车机出现，busAlive 变真，立刻回到正常的 20/10 Hz。
+  const uint32_t period = !busAlive ? FEIFAN_EAP_NR_BLIND_PERIOD_MS
+                       : (elapsed < FEIFAN_EAP_NR_FAST_MS ? FEIFAN_EAP_NR_FAST_PERIOD_MS
+                                                          : FEIFAN_EAP_NR_PERIOD_MS);
+  if (eapNrLastAttemptMs && (uint32_t)(now - eapNrLastAttemptMs) < period) return;
+  eapNrLastAttemptMs = now ? now : 1u;
 
-  eapNrTransmitOne();
+  if (!eapNrTxBudgetOk()) { eapNrReplaySkip++; return; }   // TEC 接近上限：让位
+
+  eapNrTransmitOne(!busAlive);
 }
 
 static String feifanEapNrConfigJson() {
