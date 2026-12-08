@@ -483,6 +483,9 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 .profileModel{font-size:17px;font-weight:600;display:block}
 .profileVersion{font-size:12px;color:var(--ink2)}
 .profileChangeInline{color:var(--blue);font-size:15px;font-weight:600;padding:8px;flex:0 0 auto}
+.laneModeRow{align-items:center}
+.laneModeRow>div:first-child{flex:1;min-width:0}
+.laneModeRow .labSelect{flex:0 0 auto;min-width:112px}
 .resetScopeRow{padding:14px 16px 12px}
 .resetScopeLabel{font-size:13px;font-weight:600;color:var(--ink2)}
 .resetScopeRow .seg{margin:10px 0 8px}
@@ -573,7 +576,7 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 <div class="sectionhead"><div class="sectiontitle">变道</div><div class="sectionnote">自动转向灯与免确认变道互斥</div></div>
 <section class="card" id="laneModeCard">
 <div class="monitorHeader"><div class="labControlTitle">变道辅助</div><div class="labControlSub">免确认变道时车辆会自己打转向灯，与「自动转向灯」不能同时开。</div></div>
-<div class="seg" id="laneModeSeg" role="group" aria-label="变道辅助方式"><button type="button" data-lane-mode="stock" aria-pressed="false">原厂</button><button type="button" data-lane-mode="blink" aria-pressed="false">自动转向灯</button><button type="button" data-lane-mode="ulc" aria-pressed="false">免确认变道</button></div>
+<div class="listrow laneModeRow"><div><div class="listkey">变道辅助</div><div class="listdesc" id="laneModeDesc">免确认变道时车辆会自己打转向灯，与「自动转向灯」不能同时开。</div></div><select aria-label="变道辅助方式" class="selectArrow labSelect" id="laneModeSel"><option value="stock">原厂</option><option value="blink">自动转向灯</option><option value="ulc">免确认变道</option></select></div>
 <div class="listrow clickable" data-panel="panelBlink" id="blinkSettingsRow"><div><div class="listkey">转向灯设置</div><div class="listdesc" id="setBlinkDesc">NOA 变道时自动打转向灯。</div></div><span class="chev">›</span></div>
 <div class="listrow clickable" data-panel="panelUlc"><div><div class="listkey">变道参数</div><div class="listdesc" id="setAlcDesc">开启免确认变道时，自动转向灯功能不会启用。</div></div><span class="chev">›</span></div>
 </section>
@@ -3664,11 +3667,9 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
     return ulc&&ulc.checked?'ulc':(bl&&bl.checked?'blink':'stock');
   }
   function paintLaneSeg(){
-    var seg=q('laneModeSeg');if(!seg)return;
+    var sel=q('laneModeSel');if(!sel)return;
     var cur=laneMode();
-    seg.querySelectorAll('[data-lane-mode]').forEach(function(b){
-      b.setAttribute('aria-pressed',b.dataset.laneMode===cur?'true':'false');
-    });
+    if(sel.value!==cur)sel.value=cur;
   }
   function setLane(mode){
     var bl=q('blinkToggle'),ulc=q('labUlcNoConfirmToggle');
@@ -3690,16 +3691,13 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
     paintLaneSeg();
   }
   (function(){
-    var seg=q('laneModeSeg');
-    if(seg){
-      seg.addEventListener('click',function(e){
-        var b=e.target.closest('[data-lane-mode]');
-        if(b)setLane(b.dataset.laneMode);
-      });
+    var sel=q('laneModeSel');
+    if(sel){
+      sel.addEventListener('change',function(){setLane(sel.value);});
       setInterval(paintLaneSeg,900);
       setInterval(function(){
-        var ulc=q('labUlcNoConfirmToggle'),row=q('labUlcNoConfirmRow'),btn=seg.querySelector('[data-lane-mode="ulc"]');
-        if(ulc&&row&&btn)btn.classList.toggle('hiddenByProfile',row.classList.contains('hiddenByProfile'));
+        var ulc=q('labUlcNoConfirmToggle'),row=q('labUlcNoConfirmRow'),opt=sel.querySelector('option[value="ulc"]');
+        if(ulc&&row&&opt)opt.hidden=row.classList.contains('hiddenByProfile');
       },1200);
     }
     /* 兜底：从快捷条或面板直接开一个，与另一个冲突时提示并代为关闭 */
