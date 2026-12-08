@@ -5051,6 +5051,13 @@ static bool featureConfigSchema3ReadBackMatches(
 static void featureConfigCleanupRetiredR79Keys() {
   Preferences p;
   if (!p.begin("r79lab", false)) return;
+  // One-shot migration. Removing a key that is not there makes Preferences log
+  // an ERROR, and this ran on every boot: fifteen red lines plus fifteen NVS
+  // erase attempts in the first 200 ms of every startup.
+  if (p.getBool("retiredCleaned", false)) {
+    p.end();
+    return;
+  }
   p.remove("smart18");
   p.remove("strategy");
   p.remove("period");
@@ -5066,6 +5073,7 @@ static void featureConfigCleanupRetiredR79Keys() {
   p.remove("d2FastEcho");
   p.remove("d4Period");
   p.remove("d6Quiet");
+  p.putBool("retiredCleaned", true);
   p.end();
 }
 
