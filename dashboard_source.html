@@ -159,16 +159,16 @@ background:var(--fill);font-size:16px;font-weight:500;color:var(--ink)}
 select.selectArrow{padding-right:30px}
 select.selectArrow:not([disabled]){-webkit-appearance:none;appearance:none}
 /* The custom select sheet (JS builds .selectChoice rows + a ✓ mark per row).
-   The redesign dropped these styles, so every choice showed its ✓ — two
-   options both looked selected. The mark is visible only on the selected
-   row, which the sheet marks with aria-selected. */
+   The redesign dropped these styles, so every choice showed its ✓. Apple
+   pickers are a flat grouped list: no per-row boxes, hairline separators,
+   and the ✓ only on the selected row. */
+.selectSheetList{display:block;background:var(--fill);border-radius:12px;overflow:hidden}
 .selectChoice{display:flex;align-items:center;justify-content:space-between;gap:12px;
-  width:100%;min-height:48px;padding:12px 16px;background:var(--card);
-  border:1px solid var(--sep);border-radius:12px;font-size:16px;color:var(--ink);
-  text-align:left;cursor:pointer}
-.selectChoice[aria-selected="true"]{border-color:var(--blue);color:var(--blue);font-weight:600}
-.selectChoiceMark{opacity:0;flex:0 0 auto;font-weight:700}
-.selectChoice[aria-selected="true"] .selectChoiceMark{opacity:1;color:var(--blue)}
+  width:100%;min-height:48px;padding:13px 14px;background:none;border:0;
+  font-size:17px;color:var(--ink);text-align:left;cursor:pointer}
+.selectChoice + .selectChoice{border-top:1px solid var(--sep)}
+.selectChoiceMark{opacity:0;flex:0 0 auto;font-weight:600;color:var(--blue)}
+.selectChoice[aria-selected="true"] .selectChoiceMark{opacity:1}
 .hero{margin:6px 0 16px}
 .modeRow{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500;color:var(--ink2)}
 .apStateDot{width:8px;height:8px;border-radius:50%;background:var(--ink3)}
@@ -918,7 +918,7 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 <div class="sheetback" id="sheetback"></div>
 <section class="sheet" id="actionSheet"><div class="handle"></div><div class="sheett" id="actionSheetTitle">选择操作</div><div class="sheets" id="actionSheetSub">选择此按键手势要执行的操作。</div><div class="actionSheetList" id="actionChoices"></div><button class="sheetCancel" id="actionCancel">取消</button></section>
 <div class="sheetback selectSheetBack" id="selectSheetBack"></div>
-<section aria-labelledby="selectSheetTitle" aria-modal="true" class="sheet selectSheet" id="selectSheet" role="dialog"><div class="handle"></div><div class="sheett" id="selectSheetTitle">选择设置</div><div class="sheets">选择要应用的选项。</div><div class="selectSheetList" id="selectSheetList" role="listbox"></div><button class="sheetCancel" id="selectSheetCancel" type="button">取消</button></section>
+<section aria-labelledby="selectSheetTitle" aria-modal="true" class="sheet selectSheet" id="selectSheet" role="dialog"><div class="handle"></div><div class="sheett" id="selectSheetTitle">选择设置</div><div class="sheets">选择要应用的选项。</div><div class="selectSheetList" id="selectSheetList" role="listbox"></div></section>
 <!-- S3XY device and wireless panels -->
 <section class="panel" id="panelDevice"><div class="panelin"><div class="paneltop"><button aria-label="返回" class="backbtn">‹</button><div class="paneltitle">设备</div></div><div class="panelHero" id="deviceDetailName">S3XY 按键</div><div class="panelSub">配置此按键，无需查看底层 BLE 数据。</div>
 <section class="card statusHero"><div class="statusHeroTop"><div class="statusHeroIcon" id="deviceDetailIcon">B1</div><div><div class="statusHeroName" id="deviceDetailTitle">S3XY 按键</div><div class="statusHeroMeta" id="deviceDetailAddress">—</div></div></div><div class="statusBig" id="deviceDetailStatus">离线</div><div class="statusHeroMeta" id="deviceDetailSignal">信号 —</div></section>
@@ -2508,7 +2508,7 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
       else if(!event.shiftKey&&document.activeElement===cancel){event.preventDefault();choices[0]?.focus()}
     }
   });
-  back.onclick=closeSelectSheet;q('selectSheetCancel').onclick=closeSelectSheet;
+  back.onclick=closeSelectSheet;   // Apple sheets dismiss on backdrop tap, no cancel button
   const file=q('otaFile'),name=q('otaFileName');
   q('otaChooseFile').onclick=()=>file.click();
   file.onchange=()=>{const selected=file.files?.[0];name.textContent=selected?.name||'未选择文件';name.classList.toggle('hasFile',!!selected)};
