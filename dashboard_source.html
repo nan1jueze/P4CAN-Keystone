@@ -69,7 +69,15 @@ html[data-theme="dark"]{
 --ink:#fff;--ink2:rgba(235,235,245,.6);--ink3:rgba(235,235,245,.3);
 --sep:rgba(84,84,88,.6);--blue:#0a84ff;--red:#ff453a;--green:#30d158;--orange:#ff9f0a;
 }
-html{-webkit-text-size-adjust:100%}
+html{-webkit-text-size-adjust:100%;scrollbar-gutter:stable}
+/* Screen-reader-only. Markup used this class from the start but no rule ever
+   defined it, so those blocks rendered visibly — headers glued to the card
+   edge in the NAG panel. */
+.visuallyHidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;
+  clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
+/* Reserve the scrollbar's width on every page. Without it a short page (the
+   lighting page) has no scrollbar while long ones do, so at desktop widths the
+   centred content sits ~7px further right on that page than on the others. */
 body{font-family:var(--font);background:var(--bg);color:var(--ink);font-size:16px;line-height:1.45;
 -webkit-font-smoothing:antialiased;overscroll-behavior-y:none;padding-bottom:calc(64px + env(safe-area-inset-bottom))}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -494,7 +502,11 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 .resetApplyBtn:active{background:rgba(255,59,48,.2)}
 .resetApplyNote{text-align:center;font-size:12px;color:var(--ink3);padding:8px 16px 14px}
 .btnDanger{flex:0 0 auto;min-height:34px;padding:6px 16px;border-radius:100px;background:rgba(255,59,48,.12);color:var(--red);font-size:15px;font-weight:600}
-.profileChips{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
+.profileChips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.capRow{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.capChip{font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--blue);
+  background:rgba(0,122,255,.12);border-radius:100px;padding:3px 9px}
+.capChip.capOff{color:var(--ink3);background:var(--fill);font-weight:500}
 .profileChips span{font-size:12px;color:var(--ink2);background:var(--fill);border-radius:100px;padding:3px 10px}
 .deviceOverview{padding:14px 16px}
 .overviewTop{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -515,9 +527,47 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 @media (prefers-reduced-motion:reduce){
 *{transition-duration:.01ms!important;animation-duration:.01ms!important}
 }
+/* Any handler that throws used to fail silently — the button just did nothing.
+   This surfaces it instead. */
+.errBar{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--red);color:#fff;
+  font-size:13px;line-height:1.4;padding:10px 16px;padding-top:calc(10px + env(safe-area-inset-top));
+  transform:translateY(-110%);transition:transform .25s cubic-bezier(.32,.72,0,1);
+  white-space:pre-wrap;word-break:break-word}
+.errBar.show{transform:none}
 </style>
 </head>
 <body class="p4-2027" data-ap="STANDBY">
+<script>
+/* Surface handler failures. Three bugs this session (lighting settings not
+   saving, the Bluetooth master switch, a double checkmark) were all silent
+   throws inside an event callback: the control simply did nothing, with no
+   error anywhere the owner could see. */
+(function(){
+  var bar=null,timer=0;
+  function show(msg){
+    msg=String(msg||'未知错误').slice(0,240);
+    if(!bar){bar=document.createElement('div');bar.className='errBar';bar.setAttribute('role','alert')}
+    bar.textContent='操作失败 · '+msg;
+    document.body.appendChild(bar);
+    void bar.offsetWidth;
+    bar.classList.add('show');
+    clearTimeout(timer);
+    timer=setTimeout(function(){bar.classList.remove('show')},7000);
+  }
+  window.addEventListener('error',function(e){
+    var m=e&&e.message?e.message:'';
+    if(!m||/ResizeObserver loop|Script error|Load failed/i.test(m))return;
+    show(m);
+  });
+  window.addEventListener('unhandledrejection',function(e){
+    var r=e&&e.reason;
+    var m=r&&(r.message||r.error||r);
+    if(r&&r.name==='AbortError')return;          // our own 4s request timeouts
+    if(/Failed to fetch|NetworkError|Load failed/i.test(String(m)))return;
+    show(m);
+  });
+})();
+</script>
 <section aria-label="车型配置设置" class="setupShell" id="vehicleSetup">
 <div class="setupInner">
 <div class="setupTop"><div class="setupBrand">TESLA 解锁</div><div class="setupMode" id="setupModeLabel">配置模式</div></div>
@@ -631,7 +681,8 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 <main class="page" data-page="settings">
 <div class="pageTitle">系统</div><div class="pageSub">车辆配置、连接、硬件与维护。</div>
 <section class="card profile profileCompact">
-<div class="profileCompactMain"><span class="profileBadge" id="activeProfileBadge">YL</span><div class="profileIdentity"><span class="profileModel" id="activeProfileModel">Model Y L</span><div class="profileChips"><span id="activeProfileCan">Party + VH</span><span id="activeProfileTurn">拨杆 · 0x249</span><span id="activeProfileCaps">NAG · ADV EAP · EU</span></div></div><button class="profileChangeInline" id="changeProfileBtn">更改</button></div>
+<div class="profileCompactMain"><span class="profileBadge" id="activeProfileBadge">YL</span><div class="profileIdentity"><span class="profileModel" id="activeProfileModel">Model Y L</span><div class="profileChips"><span id="activeProfileCan">Party + VH</span><span id="activeProfileTurn">拨杆 · 0x249</span></div>
+<div class="capRow" id="activeProfileCaps"></div></div><button class="profileChangeInline" id="changeProfileBtn">更改</button></div>
 <div class="profileFoot"><span id="profileVersion">P4CAN-Ultra · —</span><span class="profileLock">更改车型会重启</span></div>
 </section>
 <section class="card deviceOverview">
@@ -652,7 +703,7 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 </section>
 <div class="sectionhead"><div class="sectiontitle">通用</div></div>
 <section class="card">
-<div class="listrow settingChoiceRow"><div><div class="listkey">外观</div><div class="listdesc" id="dashboardThemeDesc">跟随手机设置</div></div><div class="settingChoiceButtons" role="group" aria-label="仪表盘外观"><button type="button" data-theme-choice="system" aria-pressed="false">跟随手机</button><button type="button" data-theme-choice="light" aria-pressed="false">浅色</button><button type="button" data-theme-choice="dark" aria-pressed="false">深色</button></div><select aria-label="仪表盘外观取值" class="settingSourceSelect" id="dashboardThemeMode" tabindex="-1" aria-hidden="true"><option value="system">跟随手机</option><option value="light">浅色</option><option value="dark">深色</option></select></div>
+<div class="labControlRow"><div><div class="labControlTitle">外观</div><div class="labControlSub" id="dashboardThemeDesc">跟随手机设置</div></div><select aria-label="仪表盘外观" class="selectArrow labSelect" id="dashboardThemeMode"><option value="system">跟随手机</option><option value="light">浅色</option><option value="dark">深色</option></select></div>
 <div class="listrow settingChoiceRow"><div><div class="listkey">数据刷新间隔</div><div class="listdesc" id="dashboardPollDesc">主页刷新 · 默认 0.5 秒</div></div><div class="settingChoiceButtons" role="group" aria-label="仪表盘刷新率"><button type="button" data-poll-choice="250" aria-pressed="false">250 毫秒</button><button type="button" data-poll-choice="500" aria-pressed="false">500 毫秒</button><button type="button" data-poll-choice="1000" aria-pressed="false">1000 毫秒</button></div><select aria-label="仪表盘刷新率取值" class="settingSourceSelect" id="dashboardPollRate" tabindex="-1" aria-hidden="true"><option value="250">250 毫秒</option><option value="500">500 毫秒</option><option value="1000">1000 毫秒</option></select></div>
 <div class="listrow"><div><div class="listkey">LAB 菜单</div><div class="listdesc" id="labMenuDesc">显示实验性开关与抓包工具。</div></div><label class="toggle"><input id="labMenuToggle" type="checkbox"/><span class="track"></span></label></div>
 <div class="listrow"><div><div class="listkey">固件</div><div class="listdesc">当前应用</div></div><span class="value" id="sysFw">—</span></div>
@@ -1484,7 +1535,7 @@ function syncChecks(ids,v){ids.forEach(id=>{const e=$(id);if(e)e.checked=!!v})}
 function syncSettingChoices(attribute,value){document.querySelectorAll('['+attribute+']').forEach(button=>button.setAttribute('aria-pressed',String(button.getAttribute(attribute)===String(value))))}
 function renderDashboardPollRate(){const e=$('dashboardPollRate'),d=$('dashboardPollDesc');if(e)e.value=String(dashboardPollMs);if(d)d.textContent='主页刷新 · '+dashboardPollMs+' ms'+(dashboardPollMs===500?' · 默认':'');syncSettingChoices('data-poll-choice',dashboardPollMs)}function setDashboardPollRate(ms){ms=Number(ms);if(!DASHBOARD_POLL_OPTIONS.includes(ms))ms=500;dashboardPollMs=ms;try{localStorage.setItem('p4canDashboardPollMs',String(ms))}catch(e){}renderDashboardPollRate();if(typeof pollLast==='object')pollLast.homeSnap=0;if(universalBootReady&&typeof pollTick==='function')pollTick(true);}if($('dashboardPollRate')){$('dashboardPollRate').onchange=e=>setDashboardPollRate(e.target.value);renderDashboardPollRate()}
 if($('dashboardThemeMode')){$('dashboardThemeMode').onchange=e=>{window.p4Theme.setMode(e.target.value);syncSettingChoices('data-theme-choice',window.p4Theme.mode)};window.p4Theme.refresh();syncSettingChoices('data-theme-choice',window.p4Theme.mode)}
-document.querySelectorAll('[data-theme-choice]').forEach(button=>button.onclick=()=>{window.p4Theme.setMode(button.dataset.themeChoice);syncSettingChoices('data-theme-choice',window.p4Theme.mode)});
+
 document.querySelectorAll('[data-poll-choice]').forEach(button=>button.onclick=()=>setDashboardPollRate(button.dataset.pollChoice));
 async function loadNag(){try{nagCfg=await jget('/api/nag/config');renderNagCfg()}catch(e){}}
 const NAG_MODE_UI_COPY={
@@ -2321,7 +2372,8 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
   }
   function applyProfile(s){
     profileStatus=s;window.__p4ProfileId=Number(s.profile);window.__p4TopologyId=Number(s.topology);window.__p4PedalMapSupported=!!s.pedalMapSupported;window.__p4AdvancedEapSupported=!!s.advancedEapSupported;window.__p4TurnSignalSupported=Number(s.turn)!==0;window.__p4NagSupported=!!s.nagSupported;window.__p4NagTorqueSupported=!!s.nagTorqueSupported;window.__p4NagTsl9Supported=!!s.nagTsl9Supported;window.__p4CanBName=s.canB||'';renderR79Hw3(r79Hw3Saved);const p=PROFILES[Number(s.profile)],t=TOPOLOGIES[Number(s.topology)];if(!p||!t)return;
-    q('activeProfileModel').textContent=p.name;q('activeProfileBadge').textContent=p.badge;q('activeProfileCan').textContent=s.topologyName||t.name;q('activeProfileTurn').textContent=turnText(s.turn);q('activeProfileCaps').textContent=[s.nagSupported?'✓ NAG':'— NAG',s.advancedEapSupported?'✓ ADV EAP':'— ADV EAP',s.euUnlockSupported?'✓ EU UNLOCK':'— EU UNLOCK'].join(' · ');
+    q('activeProfileModel').textContent=p.name;q('activeProfileBadge').textContent=p.badge;q('activeProfileCan').textContent=s.topologyName||t.name;q('activeProfileTurn').textContent=turnText(s.turn);q('activeProfileCaps').innerHTML=[['NAG',s.nagSupported],['ADV EAP',s.advancedEapSupported],['EU UNLOCK',s.euUnlockSupported]]
+      .map(([n,ok])=>`<span class="capChip${ok?'':' capOff'}">${ok?'✓':'✕'} ${n}</span>`).join('');
     const nagSupported=!!s.nagSupported,advSupported=!!s.advancedEapSupported;
     q('nagQuickTile')?.classList.toggle('hiddenByProfile',!nagSupported);q('homeNagMetric')?.classList.toggle('hiddenByProfile',!nagSupported);q('nagSettingsRow')?.classList.toggle('hiddenByProfile',!nagSupported);q('nagModeHSettingsRow')?.classList.toggle('hiddenByProfile',!nagSupported);
     q('blinkQuickTile')?.classList.toggle('hiddenByProfile',!advSupported);q('homeBlinkMetric')?.classList.toggle('hiddenByProfile',!advSupported);q('blinkSettingsRow')?.classList.toggle('hiddenByProfile',!advSupported);
