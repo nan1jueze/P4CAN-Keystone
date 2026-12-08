@@ -437,7 +437,7 @@ body.setup-active>.app,body.setup-active>.panel,body.setup-active>#bottomNav{vis
 .setupSafetyText{font-size:13px;color:var(--ink2)}
 .vehicleChooser{display:grid;gap:10px;margin-top:18px}
 .setupFieldLabel{font-size:14px;font-weight:600;color:var(--ink2)}
-.setupProfileSelect{width:100%;min-height:52px;padding:10px 38px 10px 14px;border:1px solid var(--sep);border-radius:12px;background-color:var(--card);font:inherit;font-size:16px;color:var(--ink)}
+.setupProfileSelect{width:100%;min-height:50px;padding:12px 38px 12px 14px;border:0;border-radius:10px;background-color:var(--fill);font:inherit;font-size:16px;font-weight:600;color:var(--ink)}
 .setupFieldHint{font-size:13px;color:var(--ink2)}
 body.setup-active>#selectSheetBack{z-index:101}
 body.setup-active>#selectSheet{z-index:102}
@@ -481,6 +481,8 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 .vehicleStatusRestore{display:none}
 .vehicleStatusRestore.show{display:flex}
 .profileCompact{padding:14px 16px}
+.profileFoot{display:flex;justify-content:space-between;gap:10px;margin-top:10px;font-size:12px;color:var(--ink3)}
+.profileLock{flex:0 0 auto}
 .profileCompactMain{display:flex;align-items:center;gap:12px}
 .profileBadge{font-size:15px;font-weight:700;color:var(--blue);background:rgba(0,122,255,.12);border-radius:10px;padding:6px 11px;flex:0 0 auto}
 .profileIdentity{flex:1;min-width:0}
@@ -494,7 +496,7 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 .resetApplyBtn:active{background:rgba(255,59,48,.2)}
 .resetApplyNote{text-align:center;font-size:12px;color:var(--ink3);padding:8px 16px 14px}
 .btnDanger{flex:0 0 auto;min-height:34px;padding:6px 16px;border-radius:100px;background:rgba(255,59,48,.12);color:var(--red);font-size:15px;font-weight:600}
-.profileChips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.profileChips{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
 .profileChips span{font-size:12px;color:var(--ink2);background:var(--fill);border-radius:100px;padding:3px 10px}
 .deviceOverview{padding:14px 16px}
 .overviewTop{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -631,8 +633,8 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 <main class="page" data-page="settings">
 <div class="pageTitle">系统</div><div class="pageSub">车辆配置、连接、硬件与维护。</div>
 <section class="card profile profileCompact">
-<div class="profileCompactMain"><span class="profileBadge" id="activeProfileBadge">YL</span><div class="profileIdentity"><div class="profileEyebrow">车辆配置 · 启动时锁定</div><span class="profileModel" id="activeProfileModel">Model Y L</span><div class="profileVersion" id="profileVersion">P4CAN-Ultra · —</div></div><button class="profileChangeInline" id="changeProfileBtn">更改</button></div>
-<div class="profileChips"><span id="activeProfileCan">Party + VH</span><span id="activeProfileTurn">拨杆 · 0x249</span><span id="activeProfileCaps">NAG · ADV EAP · EU</span></div>
+<div class="profileCompactMain"><span class="profileBadge" id="activeProfileBadge">YL</span><div class="profileIdentity"><span class="profileModel" id="activeProfileModel">Model Y L</span><div class="profileChips"><span id="activeProfileCan">Party + VH</span><span id="activeProfileTurn">拨杆 · 0x249</span><span id="activeProfileCaps">NAG · ADV EAP · EU</span></div></div><button class="profileChangeInline" id="changeProfileBtn">更改</button></div>
+<div class="profileFoot"><span id="profileVersion">P4CAN-Ultra · —</span><span class="profileLock">更改车型会重启</span></div>
 </section>
 <section class="card deviceOverview">
 <span id="registryCap" hidden></span>
