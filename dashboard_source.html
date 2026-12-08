@@ -488,9 +488,14 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 /* A plain value-with-chevron on the right, like an iOS settings row: the
    base select rule is width:100% with a filled background, which inside a
    row reads as a big blocky field. */
+/* Same shape as the .chev every other row ends with: a thin light-grey
+   angle, not the solid dropdown triangle the generic .selectArrow draws. */
 .laneModeRow .labSelect{flex:0 0 auto;width:auto;min-width:0;max-width:56%;
-  min-height:32px;padding:4px 20px 4px 6px;
-  background-color:transparent;background-position:right 2px center;
+  min-height:28px;padding:0 15px 0 4px;margin:0;
+  background-color:transparent;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='12' viewBox='0 0 7 12'%3E%3Cpath d='M1 1l5 5-5 5' stroke='%23c7c7cc' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right center;background-size:7px 12px;
+  -webkit-appearance:none;appearance:none;
   font-size:15px;font-weight:400;color:var(--ink2);text-align:right}
 .resetScopeRow{padding:14px 16px 12px}
 .resetScopeLabel{font-size:13px;font-weight:600;color:var(--ink2)}
