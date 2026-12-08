@@ -2165,6 +2165,16 @@ static void httpS3xyLogCsv() {
 
 // Diagnostics remain available after the multipart parser abandons a request.
 // A new START clears the prior attempt; querying status never changes it.
+// Web-task heartbeat (P0 fix): the web task used to have no watchdog at all,
+// so a stall meant the dashboard silently disappeared with no way back. The
+// CAN supervisor (can_runtime.h, included after this header in the .ino) reads
+// these. Hold is set while OTA writes flash: an upload legitimately blocks
+// this loop far longer than the stall threshold, and killing it mid-write
+// would brick the update.
+static volatile uint32_t p4WebBeatMs = 0;
+static volatile uint8_t  p4WebBeatSeen = 0;
+static volatile uint8_t  p4WebWatchHold = 0;
+
 static void otaRecordFailure(const char *stage, const char *message, uint8_t error) {
     if (otaError) return; // Preserve the first failure when ABORT follows it.
     otaError = true;
@@ -2204,6 +2214,7 @@ static void httpOtaUpload() {
         ++otaAttempt;
         otaUploadEnded = false;
         otaInProgress = true;
+        p4WebWatchHold = 1;   // the flash write legitimately blocks this loop
         otaSuccess    = false;
         otaError      = false;
         otaBytes      = 0;
@@ -2244,6 +2255,7 @@ static void httpOtaUpload() {
             P4CAN_SERIAL_PRINTF("[OTA] end() failed: %s\n", otaErrMsg);
         }
         otaInProgress = false;
+        p4WebWatchHold = 0;
     } else if (up.status == UPLOAD_FILE_ABORTED) {
         // totalSize counts dispatched chunks; currentSize may contain a final
         // undispatched partial chunk. Never count the same WRITE twice.
@@ -2256,6 +2268,7 @@ static void httpOtaUpload() {
                              priorError ? priorError : Update.getError());
         }
         otaInProgress = false;
+        p4WebWatchHold = 0;
         P4CAN_SERIAL_PRINTLN("[OTA] Aborted");
     }
 }
@@ -6174,6 +6187,8 @@ static void webTask(void *arg) {
     server.handleClient();
     captive_portal_process();
     webBeat++;
+    p4WebBeatMs = (uint32_t)millis();
+    p4WebBeatSeen = 1;
     vTaskDelay(1);
   }
 }

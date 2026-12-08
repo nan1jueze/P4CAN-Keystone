@@ -1020,8 +1020,30 @@ static bool prepareCanForMaintenance() {
 }
 
 static void restartP4CanSafely() {
-  // A failed handshake never falls through to an uncoordinated reboot.
-  while (!prepareCanForMaintenance()) vTaskDelay(pdMS_TO_TICKS(100));
+  // Bounded handshake: give the CAN owners up to 10 s to park, then reboot
+  // anyway. An uncoordinated reboot was forbidden here on purpose, but the
+  // setup() callers run BEFORE the web task exists — a handshake that never
+  // completes leaves the box with no CAN, no WiFi and no console: the one
+  // state the owner cannot recover from without pulling the unit out. A
+  // reboot always re-runs setup(), which brings the AP back up. Interrupting
+  // an in-flight flash is not a risk because OTA refuses to start until this
+  // same handshake has already succeeded (web_api.h maintenance gate).
+  const uint32_t deadline = millis() + 10000u;
+  uint32_t waited = 0;
+  while (!prepareCanForMaintenance()) {
+    if ((int32_t)(millis() - deadline) >= 0) {
+      P4CAN_SERIAL_PRINTLN(
+          "[CAN] maintenance handshake timed out after 10 s -> uncoordinated "
+          "reboot (the AP comes back on the next boot)");
+      break;
+    }
+    vTaskDelay(pdMS_TO_TICKS(100));
+    waited += 100u;
+  }
+  if (waited) {
+    P4CAN_SERIAL_PRINTF("[CAN] maintenance handshake took %lu ms\n",
+                        (unsigned long)waited);
+  }
   ESP.restart();
 }
 
@@ -1198,6 +1220,23 @@ static void canSupervisorTask(void* arg) {
       __atomic_store_n(&canMaintenanceSupervisorParked, true, __ATOMIC_RELEASE);
       vTaskDelay(pdMS_TO_TICKS(20));
       continue;
+    }
+    // Web watchdog (P0 fix): the web task used to be unrecoverable — if it
+    // stalled, the dashboard disappeared and nothing ever brought it back.
+    // Only the CAN tasks were supervised. 30 s covers the worst legitimate
+    // block (a non-ACKing client costs up to 10 s per write); OTA sets
+    // p4WebWatchHold because a flash write blocks this loop far longer, and
+    // killing the uploader mid-write would brick the update. A reboot is the
+    // only thing that restores a dead web task, and setup() brings the AP
+    // right back.
+    if (__atomic_load_n(&p4WebBeatSeen, __ATOMIC_ACQUIRE) &&
+        __atomic_load_n(&p4WebWatchHold, __ATOMIC_ACQUIRE) == 0 &&
+        (uint32_t)(now - __atomic_load_n(&p4WebBeatMs, __ATOMIC_ACQUIRE)) > 30000u &&
+        (uint32_t)(now - __atomic_load_n(&p4WebBeatMs, __ATOMIC_ACQUIRE)) < 0x80000000u) {
+      P4CAN_SERIAL_PRINTLN(
+          "[CAN SUP] web task stalled >30 s -> reboot (the AP comes back on "
+          "the next boot)");
+      ESP.restart();
     }
     canUsbModeService();
     if (__atomic_load_n(&canUsbTransitionHeld, __ATOMIC_ACQUIRE)) {

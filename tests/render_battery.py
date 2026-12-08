@@ -29,7 +29,7 @@ batt_est = {'ok': True, 'batterySoc': 51.0, 'socStatus': 'OK', 'socSource': 'BMS
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(
-        executable_path=r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe',
+        executable_path='/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
         headless=True)
     page = browser.new_page(viewport={'width': 430, 'height': 1200}, device_scale_factor=1)
     errors = []

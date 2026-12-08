@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Screenshot the settings page and the features page as a user would see them."""
+"""Screenshot each top-level tab as a user would see it."""
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-import json, sys
+import json
 
 root = Path(__file__).resolve().parents[1]
 html = (root / 'dashboard_source.html').read_text(encoding='utf8')
@@ -16,9 +16,9 @@ snapshot = {'nag': {'torque': 0, 'apActive': False}, 'blink': {'dasStateValid': 
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(
-        executable_path=r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe',
+        executable_path='/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
         headless=True)
-    page = browser.new_page(viewport={'width': 430, 'height': 1400}, device_scale_factor=1)
+    page = browser.new_page(viewport={'width': 375, 'height': 1400}, device_scale_factor=1)
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
 
@@ -38,12 +38,11 @@ with sync_playwright() as pw:
     page.route('**/*', route)
     page.goto('http://p4can.test/', wait_until='load')
     page.wait_for_timeout(700)
-    for name in ('settings', 'feifan'):
+    for name in ('home', 'lighting', 'records', 'settings', 'lab'):
         page.evaluate('(p)=>showPage(p)', name)
-        page.wait_for_timeout(500)
+        page.wait_for_timeout(400)
         page.screenshot(path=str(root / ('artifacts/menu-%s.png' % name)), full_page=True)
-        title = page.locator('main.page.active .pageTitle').first.inner_text()
-        rows = page.locator('main.page.active .listrow:visible').count()
-        print('%-9s title=%-8s visible rows=%d' % (name, title, rows))
+        rows = page.locator('main.page[data-page="%s"] .listrow:visible, main.page[data-page="%s"] .labControlRow:visible' % (name, name)).count()
+        print('%-9s visible rows=%d' % (name, rows))
     browser.close()
     print('page errors:', errors)
