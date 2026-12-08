@@ -424,19 +424,19 @@ body.setup-active>.app,body.setup-active>.panel,body.setup-active>#bottomNav{vis
 .setupSafetyTitle{font-size:14px;font-weight:600}
 .setupSafetyText{font-size:13px;color:var(--ink2)}
 .vehicleChooser{display:grid;gap:10px;margin-top:18px}
-.vehicleChoice{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);border-radius:14px;
-padding:13px 16px;text-align:left;min-height:64px}
-.vehicleChoice[aria-pressed="true"],.vehicleChoice.active{outline:2px solid var(--blue)}
-.vehicleChoiceName{font-size:16px;font-weight:600}
-.vehicleChoiceMeta{font-size:12px;color:var(--ink2);margin-top:2px}
-.vehicleChoiceBadge{font-size:13px;font-weight:700;color:var(--blue);background:rgba(0,122,255,.12);border-radius:9px;padding:4px 9px}
+.setupFieldLabel{font-size:14px;font-weight:600;color:var(--ink2)}
+.setupProfileSelect{width:100%;min-height:52px;padding:10px 38px 10px 14px;border:1px solid var(--sep);border-radius:12px;background-color:var(--card);font:inherit;font-size:16px;color:var(--ink)}
+.setupFieldHint{font-size:13px;color:var(--ink2)}
+body.setup-active>#selectSheetBack{z-index:101}
+body.setup-active>#selectSheet{z-index:102}
+body.setup-active>.warningModal,body.setup-active>.rebootScreen{z-index:110}
 .topologyStep{background:var(--card);border-radius:14px;padding:14px 16px;margin-top:18px}
 .stepTitle{font-size:15px;font-weight:600}
 .stepSub{font-size:13px;color:var(--ink2);margin-top:6px;line-height:1.7}
 .highlandTurnStep{background:var(--card);border-radius:14px;padding:14px 16px;margin-top:14px}
 .turnChoices{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
 .turnChoice{background:var(--fill);border-radius:12px;padding:12px;min-height:64px;text-align:left}
-.turnChoice[aria-pressed="true"],.turnChoice.active{outline:2px solid var(--blue)}
+.turnChoice[aria-pressed="true"]{outline:2px solid var(--blue);color:var(--blue)}
 .turnChoice .t1{font-size:15px;font-weight:600}
 .turnChoice .t2{font-size:12px;color:var(--ink2);margin-top:2px}
 .setupActions{display:grid;gap:10px;margin-top:22px}
@@ -504,11 +504,16 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 <div class="setupSub" id="setupSub">P4CAN-Ultra 必须先设置车辆配置，才能初始化 CAN 功能。请在下方选择准确的车型系列。</div>
 <div class="setupSafety"><div class="setupSafetyDot"></div><div><div class="setupSafetyTitle">车辆功能已暂停</div><div class="setupSafetyText">保存设置并重启 P4CAN-Ultra 后，车辆功能才会启动。</div></div></div>
 <div class="vehicleChooser" id="vehicleChooser">
-<button class="vehicleChoice" data-vehicle="MODEL_YL"><div class="vehicleChoiceName">Model Y L</div><div class="vehicleChoiceMeta">BODY + CHASSIS + PARTY · VH = BODY</div><span class="vehicleChoiceBadge">YL</span></button>
-<button class="vehicleChoice" data-vehicle="MODEL_Y_JUNIPER"><div class="vehicleChoiceName">Model Y Juniper</div><div class="vehicleChoiceMeta">车身 + 底盘 + PARTY · 3 路 TWAI</div><span class="vehicleChoiceBadge">YJ</span></button>
-<button class="vehicleChoice" data-vehicle="MODEL_Y_LEGACY"><div class="vehicleChoiceName">Model Y 旧款</div><div class="vehicleChoiceMeta">车身 + 底盘 + PARTY · 3 路 TWAI</div><span class="vehicleChoiceBadge">Y</span></button>
-<button class="vehicleChoice" data-vehicle="MODEL_3_HIGHLAND"><div class="vehicleChoiceName">Model 3 Highland</div><div class="vehicleChoiceMeta">车身 + 底盘 + PARTY · 3 路 TWAI</div><span class="vehicleChoiceBadge">3H</span></button>
-<button class="vehicleChoice" data-vehicle="MODEL_3_LEGACY"><div class="vehicleChoiceName">Model 3 旧款</div><div class="vehicleChoiceMeta">车身 + 底盘 + PARTY · 3 路 TWAI</div><span class="vehicleChoiceBadge">3</span></button>
+<label class="setupFieldLabel" for="vehicleProfileSelect">车型</label>
+<select id="vehicleProfileSelect" class="selectArrow setupProfileSelect" aria-label="选择车辆车型">
+<option value="" disabled selected>请选择车型</option>
+<option value="MODEL_YL">Model Y L</option>
+<option value="MODEL_Y_JUNIPER">Model Y Juniper</option>
+<option value="MODEL_Y_LEGACY">Model Y 旧款</option>
+<option value="MODEL_3_HIGHLAND">Model 3 Highland</option>
+<option value="MODEL_3_LEGACY">Model 3 旧款</option>
+</select>
+<div class="setupFieldHint">当前选择会在保存并重启后生效。</div>
 </div>
 <div class="topologyStep" id="topologyStep"><div class="stepTitle">3 路原生 CAN 总线</div><div class="stepSub"><span id="wizCan1">CAN 1 BODY · TX4 / RX5</span><br/><span id="wizCan2">CAN 2 CHASSIS · TX7 / RX8</span><br/><span id="wizCan3">CAN 3 PARTY · TX2 / RX3</span><br/>每路总线均为 500 kbit/s。</div></div>
 <div class="highlandTurnStep" id="highlandTurnStep">
@@ -2243,7 +2248,7 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
   const TOPOLOGY_KEY_TO_ID={BODY_CHASSIS:2,PARTY_CHASSIS:3};
   let profileStatus=null,featureStatus=null,pendingProfile=0,pendingTopology=0,pendingTurn=0,profileChange=false;
   let profileStatusReady=false,profileReadBusy=false,profileSaveBusy=false,profileSaveUncertain=false,profileRebootPending=false,profileRetryTimer=0;
-  const choices=[...document.querySelectorAll('.vehicleChoice')],topologyChoices=[...document.querySelectorAll('.topologyChoice')],turnChoices=[...document.querySelectorAll('.turnChoice')];
+  const vehicleProfileSelect=q('vehicleProfileSelect'),topologyChoices=[...document.querySelectorAll('.topologyChoice')],turnChoices=[...document.querySelectorAll('.turnChoice')];
   function openModal(id){q(id)?.classList.add('show')} function closeModal(id){q(id)?.classList.remove('show')}
   function turnText(t){return Number(t)===2?'无拨杆 · 0x3C2':Number(t)===1?'STALK · 0x249':'N/A';}
   function capabilityText(t){return `NAG ${t?.nag?'✓':'—'} · ADV EAP ${t?.adv?'✓':'—'} · EU UNLOCK ${t?.eu?'✓':'—'}`;}
@@ -2265,16 +2270,17 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
     }finally{clearTimeout(timer)}
   }
   function setupUpdate(){
-    choices.forEach(b=>b.classList.toggle('selected',KEY_TO_ID[b.dataset.vehicle]===pendingProfile));
+    vehicleProfileSelect.value=PROFILES[pendingProfile]?.key||'';
+    vehicleProfileSelect.disabled=profileSaveBusy||profileRebootPending;
     topologyChoices.forEach(b=>b.classList.toggle('selected',TOPOLOGY_KEY_TO_ID[b.dataset.topology]===pendingTopology));
-    turnChoices.forEach(b=>b.classList.toggle('selected',(b.dataset.turn==='STALKLESS'?2:1)===pendingTurn));
+    turnChoices.forEach(b=>{const selected=(b.dataset.turn==='STALKLESS'?2:1)===pendingTurn;b.classList.toggle('selected',selected);b.setAttribute('aria-pressed',String(selected))});
     const p=PROFILES[pendingProfile],t=TOPOLOGIES[pendingTopology],isYl=pendingProfile===1;
     q('topologyStep')?.classList.toggle('show',!!p);
     const highlandBody=pendingProfile===4&&pendingTopology===2;
     q('highlandTurnStep')?.classList.toggle('show',highlandBody);
     const ready=!!p&&!!t&&(!highlandBody||(pendingTurn===1||pendingTurn===2));q('saveProfileBtn').disabled=!ready||!profileStatusReady||!!profileStatus?.nvsError||profileReadBusy||profileSaveBusy||profileSaveUncertain||profileRebootPending;
     q('confirmProfileSave').disabled=q('saveProfileBtn').disabled;
-    [...choices,...topologyChoices,...turnChoices].forEach(b=>b.disabled=profileSaveBusy);
+    [...topologyChoices,...turnChoices].forEach(b=>b.disabled=profileSaveBusy);
   }
   function enterSetup(change=false,preserve=false){
     profileChange=change;
@@ -2326,7 +2332,7 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
   };
   q('setupFactoryResetBtn').onclick=()=>{if(profileStatus?.nvsError)openModal('factoryWarningModal')};
   q('retryProfileStatusBtn').onclick=()=>boot();
-  choices.forEach(b=>b.onclick=()=>{pendingProfile=KEY_TO_ID[b.dataset.vehicle];pendingTopology=pendingProfile===1?1:2;pendingTurn=pendingProfile===4?0:1;setupUpdate()});
+  vehicleProfileSelect.onchange=()=>{pendingProfile=KEY_TO_ID[vehicleProfileSelect.value]||0;pendingTopology=pendingProfile===1?1:2;pendingTurn=pendingProfile===4?0:1;setupUpdate()};
   topologyChoices.forEach(b=>b.onclick=()=>{pendingTopology=TOPOLOGY_KEY_TO_ID[b.dataset.topology]||0;if(pendingTopology===2)pendingTurn=pendingProfile===4?0:1;else pendingTurn=0;setupUpdate()});
   turnChoices.forEach(b=>b.onclick=()=>{pendingTurn=b.dataset.turn==='STALKLESS'?2:1;setupUpdate()});q('saveProfileBtn').onclick=saveProfile;q('cancelProfileChangeBtn').onclick=()=>{document.body.classList.remove('setup-active');pendingProfile=0;pendingTopology=0;pendingTurn=0};q('changeProfileBtn').onclick=()=>enterSetup(true);
 

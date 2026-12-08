@@ -2,26 +2,28 @@ const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const html=fs.readFileSync(require('path').join(__dirname,'../dashboard_source.html'),'utf8');
 const blocks=[...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
 const elements=new Map();
-function element(id){if(!elements.has(id))elements.set(id,{id,dataset:{},style:{},disabled:false,textContent:'',className:'',classList:{toggle(){},add(){},remove(){}}});return elements.get(id);}
+function element(id){if(!elements.has(id))elements.set(id,{id,dataset:{},style:{},disabled:false,textContent:'',className:'',classList:{toggle(){},add(){},remove(){}},setAttribute(){}});return elements.get(id);}
 for(const m of html.matchAll(/id="([^"]+)"/g))element(m[1]);
-const profiles=['MODEL_YL','MODEL_Y_JUNIPER','MODEL_Y_LEGACY','MODEL_3_HIGHLAND','MODEL_3_LEGACY'].map((vehicle,i)=>Object.assign(element('vehicle'+i),{dataset:{vehicle}}));
+const profileKeys=['MODEL_YL','MODEL_Y_JUNIPER','MODEL_Y_LEGACY','MODEL_3_HIGHLAND','MODEL_3_LEGACY'];
+const profileSelect=Object.assign(element('vehicleProfileSelect'),{value:'',options:profileKeys.map(value=>({value,text:value}))});
 const turns=['STALK','STALKLESS'].map(turn=>Object.assign(element(turn),{dataset:{turn}}));
-const document={getElementById:id=>elements.get(id)||null,querySelectorAll:q=>q==='.vehicleChoice'?profiles:q==='.turnChoice'?turns:[],body:element('body')};
+const document={getElementById:id=>elements.get(id)||null,querySelectorAll:q=>q==='.vehicleChoice'?[]:q==='.turnChoice'?turns:[],body:element('body')};
 let profileScript=blocks.find(x=>x.includes('const PROFILES='));
 profileScript=profileScript.replace('  boot();','  profileStatusReady=true; profileStatus={nvsError:false};');
 const context={document,window:{},console,setTimeout(){},clearTimeout(){}};
 vm.createContext(context);vm.runInContext(profileScript,context);
-for(let i=0;i<profiles.length;i++){
- profiles[i].onclick();
+for(let i=0;i<profileKeys.length;i++){
+ profileSelect.value=profileKeys[i];
+ profileSelect.onchange();
  if(i===3){assert(element('saveProfileBtn').disabled);turns[1].onclick();}
  assert(!element('saveProfileBtn').disabled,'Profile must be selectable with all 3 buses');
  element('saveProfileBtn').onclick();
- assert(element('profileConfirmSummary').textContent.includes('CAN 1 BODY / CAN 2 CHASSIS / CAN 3 PARTY'));
+ assert(element('profileConfirmSummary').textContent.includes('CAN 1 车身 / CAN 2 底盘 / CAN 3 PARTY'));
 }
 // Execute the actual home renderer with physical bus data and strict DOM lookup.
 let main=blocks.find(x=>x.includes('function renderHomeFast'));
 let render=main.slice(main.indexOf('function renderHomeFast'),main.indexOf('function renderHomeSlow'));
-Object.assign(context,{$:id=>elements.get(id)||null,nagCfg:{method:0},fmtMs:n=>n+' ms',renderApPresentation(){},renderHomeBlinkerState(){},renderR79Summary(){}});
+Object.assign(context,{$:id=>elements.get(id)||null,nagCfg:{method:0},fmtMs:n=>n+' ms',fmtAge:n=>n+' ms',renderApPresentation(){},renderHomeBlinkerState(){},renderR79Summary(){}});
 vm.runInContext(render,context);
 const t={};for(let n=1;n<=3;n++){t['can'+n+'State']=1;t['can'+n+'Ready']=true;t['can'+n+'TrafficSeen']=true;t['can'+n+'TrafficOnline']=n!==2;t['can'+n+'TrafficAgeMs']=n===2?5000:10;}
 context.renderHomeFast({cantraffic:t,nag:{torque:1,apActive:true},blink:{},summon:{},r79:{}});
