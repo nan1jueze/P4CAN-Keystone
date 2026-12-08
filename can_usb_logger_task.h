@@ -10,6 +10,24 @@ static size_t canUsbFormatControllers(char *line, size_t capacity, uint32_t sess
       (unsigned long)p4CanMissed[2], (unsigned long)p4CanOverrun[2]);
 }
 
+  // 判断一行是不是控制台命令：已知前缀之一，且整行是 ASCII 可见字符。
+  static bool consoleLooksLikeCommand(const char *line) {
+    static const char *const prefixes[] = {
+      "LOGGER ", "DUMP ", "STATUS", "PROFILE ", "HELP",
+    };
+    if (!line || !line[0]) return false;
+    for (size_t i = 0; i < sizeof(line); i++) {
+      const char c = line[i];
+      if (c == '\0') break;
+      if ((unsigned char)c < 0x20 || (unsigned char)c > 0x7E) return false;
+    }
+    for (size_t i = 0; i < sizeof(prefixes) / sizeof(prefixes[0]); i++) {
+      const size_t n = strlen(prefixes[i]);
+      if (strncmp(line, prefixes[i], n) == 0) return true;
+    }
+    return false;
+  }
+
 static void canUsbTask(void *) {
   char command[64] = {}, line[400] = {}, initialControllers[160] = {};
   size_t commandLength = 0, length = 0, offset = 0;
@@ -38,7 +56,7 @@ static void canUsbTask(void *) {
       wasConnected = true;
       length = (size_t)snprintf(line, sizeof(line), "\n@HELLO,2,%s\n", FW_VERSION);
     }
-    // Send a complete line before accepting commands or selecting the next line.
+  // Send a complete line before accepting commands or selecting the next line.
     if (length) {
       const int space = Serial.availableForWrite();
       if (space > 0) {
@@ -261,8 +279,12 @@ static void canUsbTask(void *) {
         nvs_flash_erase();
         nvs_flash_init();
         restartP4CanSafely();
-      } else {
+      } else if (consoleLooksLikeCommand(command)) {
         length = (size_t)snprintf(line, sizeof(line), "@ERROR,unknown_command\n");
+      } else {
+        // 固件自己的串口日志也走同一个 UART。不是命令就安静地丢掉，
+        // 否则每行启动日志都会回一条 @ERROR，串口就没法看了。
+        length = 0;
       }
       commandLength = 0; commandOverflow = false;
       if (length) break;

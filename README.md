@@ -60,6 +60,9 @@ esptool --chip esp32p4 -p COM3 -b 460800 write_flash -z 0x10000 .pio/build/nr/fi
 | `DUMP HWINFO` | 与 `GET /api/system/hwinfo` 同一份硬件状态 |
 | `DUMP BOOTREC` | 与 `GET /api/system/bootrecorder` 同一份开机时间线（本次 + 上次落盘） |
 | `DUMP BATT` | 与 `GET /api/battery/stats` 同一份电池 / 续航数据 |
+
+固件自己的启动日志也会走到这个串口。现在只有以 `LOGGER` / `DUMP` / `STATUS` /
+`PROFILE` / `HELP` 开头的行才会被当成命令，其余安静忽略。
 | `DUMP PROFILE` | 与 `GET /api/profile/status` 同一份，含实际生效的 CAN 引脚 |
 | `LOGGER START PASSIVE` / `LOGGER STOP` | USB CAN 记录器 |
 
@@ -71,6 +74,14 @@ esptool --chip esp32p4 -p COM3 -b 460800 write_flash -z 0x10000 .pio/build/nr/fi
 | `GET /api/battery/stats` | 电池 SOC / SOH / 满充容量 / 车机续航（只读） |
 | `GET /api/system/bootrecorder` | 上电时间线：每条总线首帧、首条 0x331、补发时刻、疑似车机重启（只读） |
 | `GET /api/system/can-gpio` | CAN 引脚映射（读 / 写需重启） |
+
+## 菜单结构
+
+- **设置**页的「功能」区就是结构化菜单：常用 / 灯光 / 驾驶辅助 / 车身与舒适 /
+  高级（默认折叠）。常用的开关直接开，看不懂的在「高级」里。
+- 有关联的项会先提醒再联动：例如打开「车机免重启」会问你要不要一起打开它的两个
+  前提项；「免确认变道」与「变道自动打转向灯」互斥，撞上时替你关掉另一个。
+- **更多**页只放研究工具（抓包、实验性注入等），不与设置页重复。
 
 ## 车机免重启（nr5）
 

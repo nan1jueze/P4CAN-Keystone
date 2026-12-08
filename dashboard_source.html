@@ -688,7 +688,9 @@ body #panelOta #otaUpload.confirm{background:#c0392b!important;color:#fff!import
 <div class="profileCompactMain"><span class="profileBadge" id="activeProfileBadge">YL</span><div class="profileIdentity"><div class="profileEyebrow">车辆配置 · 启动时锁定</div><span class="profileModel" id="activeProfileModel">Model Y L</span><div class="profileVersion" id="profileVersion">P4CAN-Ultra · —</div></div><button class="profileChangeInline" id="changeProfileBtn">更改</button></div>
 <div class="profileChips"><span id="activeProfileCan">Party + VH</span><span id="activeProfileTurn">拨杆 · 0x249</span><span id="activeProfileCaps">NAG · ADV EAP · EU</span></div>
 </section>
-<div class="sectionhead"><div class="sectiontitle">功能</div><div class="sectionnote">车辆功能</div></div>
+<div class="sectionhead"><div class="sectiontitle">功能</div><div class="sectionnote">常用的开关直接开；看不懂的在「高级」里</div></div><div class="fxSearch"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="fxSearch" type="search" placeholder="搜索功能" autocomplete="off"></div><div id="fxNew"></div>
+<div id="fxLegacy" style="display:none">
+
 <section class="card">
 <div class="listrow clickable" data-panel="panelNag" id="nagSettingsRow"><div><div class="listkey">NAG 提醒抑制</div><div class="listdesc" id="setNagDesc">减少自动辅助驾驶期间方向盘上的接管提醒。</div></div><span class="chev">›</span></div>
 <div class="listrow" id="isaSuppressionRow"><div><div class="listkey">ISA 提醒抑制</div><div class="listdesc" id="isaSuppressionDesc">减少自动辅助驾驶期间的 ISA 警告音。</div><div class="listdesc" id="isaSuppressionSaveState" aria-live="polite"></div></div><label class="toggle"><input id="isaSuppressionToggle" type="checkbox" disabled/><span class="track"></span></label></div>
@@ -706,6 +708,7 @@ body #panelOta #otaUpload.confirm{background:#c0392b!important;color:#fff!import
 <div class="listrow clickable" data-panel="panelApDriveProfile" id="apDriveProfileSettingsRow"><div><div class="listkey">AP 加速 / 能量回收</div><div class="listdesc" id="apDriveProfileDesc">AP 期间使用 Chill 加速和所选能量回收设置。</div></div><span class="chev">›</span></div>
 <div class="listrow"><div><div class="listkey">S3XY</div><div class="listdesc" id="s3xyFeatureDesc">使用 S3XY 按键执行已分配的车辆操作。</div></div><label class="toggle"><input id="s3xyFeatureToggle" type="checkbox"/><span class="track"></span></label></div><div class="listrow"><div><div class="listkey">LAB 菜单</div><div class="listdesc" id="labMenuDesc">显示实验性开关与抓包工具。</div></div><label class="toggle"><input id="labMenuToggle" type="checkbox"/><span class="track"></span></label></div>
 </section>
+</div>
 <div class="sectionhead"><div class="sectiontitle">系统</div><div class="sectionnote">P4CAN-Ultra</div></div>
 <section class="card">
 <div class="listrow clickable" data-panel="panelHw" id="hwSettingsRow"><div><div class="listkey">硬件</div><div class="listdesc">芯片 / 内存 / 存储 / 温度 / Wi-Fi / 蓝牙</div></div><span class="chev">›</span></div><div class="listrow"><div><div class="listkey">固件</div><div class="listdesc">当前应用</div></div><span class="value" id="sysFw">—</span></div>
@@ -750,8 +753,7 @@ body #panelOta #otaUpload.confirm{background:#c0392b!important;color:#fff!import
 </section>
 </main>
 <!--P4CAN-FEIFAN-PAGE-START-->
-<main class="page ffScope" data-page="feifan"><div class="pageTitle">功能</div><div class="fxSearch"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="fxSearch" type="search" placeholder="搜索功能" autocomplete="off"></div><div id="fxNew"></div><div id="fxLegacy" style="display:none">
-<div class="pageTitle">更多功能</div>
+<main class="page ffScope" data-page="feifan"><div class="pageTitle">更多功能</div><div class="fxSearch"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="fxFeiSearch" type="search" placeholder="搜索这些项目" autocomplete="off"></div><div id="fxFeiLegacy">
 <div class="pageSub">只放「设置」页里没有的东西。这里的每一项都会改写或应答一帧真实的原厂帧，并且只在其开关打开时才通过三路 CAN 总线发送。</div><section class="card homeFeatureCard homeR79Card">
 <div class="homeInjectionCopy"><div class="homeFeatureK">注入 · R79</div><div class="homeFeatureV warn" id="homeR79State">等待 CAN 数据</div><div class="homeFeatureReason" id="homeR79Reason">—</div><div class="homeFeatureLast">上次发送 <span id="homeR79Last">—</span></div></div>
 <div class="homeInjectionStats"><div><div class="homeMetaK">发送成功</div><div class="homeMetaV" id="homeR79TxOk">0</div></div><div><div class="homeMetaK">发送失败</div><div class="homeMetaV" id="homeR79TxFail">0</div></div></div>
@@ -3670,9 +3672,9 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
 </script>
 <!--P4CAN-OTA-JS-END-->
 <script>
-/* 功能页搜索：按文字过滤行 */
+/* 更多页搜索：按文字过滤行 */
 (function(){
-  var inp=document.getElementById('fxSearch');
+  var inp=document.getElementById('fxFeiSearch');
   var host=document.querySelector('.page.ffScope');
   if(!inp||!host)return;
   inp.addEventListener('input',function(){
@@ -3689,9 +3691,9 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
 /* ── 结构化功能菜单 + 关联项联动 ─────────────────────────────── */
 var FX_SECTIONS=[
  {name:'常用',note:'',items:[
-  {t:'方向盘提醒抑制',d:'开车时不再反复提醒你握方向盘',tg:'nagToggle'},
+  {t:'方向盘提醒抑制',d:'开车时不再反复提醒你握方向盘',tg:'nagToggle',pn:'panelNag'},
   {t:'变道自动打转向灯',d:'NOA 变道时自动打灯，不用手拨',tg:'blinkToggle'},
-  {t:'红绿灯与停车标志控制',d:'AP 期间识别红绿灯和停车标志（TLSSC）',tg:'tlsscToggle'},
+  {t:'红绿灯与停车标志控制',d:'AP 期间识别红绿灯和停车标志（TLSSC）',tg:'tlsscToggle',pn:'panelTlssc'},
   {t:'车机免重启',d:'每次上电自动铺好配置，车机不用再手动重启一次',tg:'ff_eapNr',link:['bannedCarToggle','tlsscRestoreToggle']}
  ]},
  {name:'灯光',note:'灯光类功能会真的控制车辆灯光，请只在安全环境使用；爆闪期间可随时停止。',items:[
@@ -3703,8 +3705,9 @@ var FX_SECTIONS=[
  {name:'驾驶辅助',note:'',items:[
   {t:'AP 连续恢复',d:'变道或脱离后自动重新接管 AP',pn:'panelContinuousAp'},
   {t:'AP 加速 / 能量回收',d:'AP 期间用 CHILL 加速和你选的动能回收',pn:'panelApDriveProfile'},
-  {t:'加速响应',d:'调校加速与实时监视',pn:'panelNagModeH'},
-  {t:'变道',d:'免确认变道相关开关',pn:'panelUlc'},
+  {t:'加速响应',d:'踏板响应与能量回收',pn:'panelPedalMap'},
+  {t:'免确认变道',d:'车辆自己完成变道，不用你确认',tg:'labUlcNoConfirmToggle'},
+  {t:'变道设置',d:'非高速模式、AP 启动前应用等',pn:'panelUlc'},
   {t:'视觉限速控制',d:'禁用视觉限速注入，可选总线',pn:'panelVisionControl'},
   {t:'关闭驾驶员监控',d:'AP 期间请求关闭座舱摄像头监控',tg:'driverMonitoringToggle'},
   {t:'限速提示音抑制',d:'不再播报智能限速提示音',tg:'isaSuppressionToggle'},
@@ -3719,6 +3722,7 @@ var FX_SECTIONS=[
  {name:'高级',note:'这些是底层开关或研究工具，看不懂就别动。免重启的前提项通常不需要单独操作。',advanced:true,items:[
   {t:'被封车辆',d:'免重启的前提项之一，通常不需要单独动',tg:'bannedCarToggle'},
   {t:'恢复 TLSSC',d:'免重启的前提项之一，通常不需要单独动',tg:'tlsscRestoreToggle'},
+  {t:'模式 H 调校',d:'NAG 模式 H 的参数与实时监控',pn:'panelNagModeH'},
   {t:'R79 模式',d:'R79 注入模式与时序',pn:'panelR79'},
   {t:'R79 AP 控制',d:'AP 期间阻断或延迟 R79',pn:'panelLabR79ApControl'},
   {t:'召唤心跳改写',d:'0x3F8 召唤心跳位实验性改写',pn:'panelLabSummonHeartbeat'},
@@ -3732,9 +3736,11 @@ var FX_SECTIONS=[
 ];
 var FX_ADV_OPEN=false;
 function fxRow(it){
-  var right=it.tg
-    ?'<label class="toggle"><input type="checkbox" data-proxy="'+it.tg+'"><span class="track"></span></label>'
-    :'<span class="chev">›</span>';
+  // 开关和入口可以同时存在：左边是开关，右边是箭头进详细设置。
+  var right='';
+  if(it.tg)right+='<label class="toggle"><input type="checkbox" data-proxy="'+it.tg+'"><span class="track"></span></label>';
+  if(it.pn)right+='<span class="chev">›</span>';
+  if(!right)right='<span class="chev">›</span>';
   return '<div class="listrow'+(it.pn?' clickable':'')+'"'+(it.pn?' data-panel="'+it.pn+'"':'')+' data-tg="'+(it.tg||'')+'">'
     +'<div><div class="listkey">'+it.t+'</div><div class="listdesc">'+it.d+'</div></div>'
     +'<div class="rowRight">'+right+'</div></div>';
@@ -3781,15 +3787,21 @@ function fxBind(){
     var id=cb.getAttribute('data-proxy'), old=document.getElementById(id);
     if(!old){cb.disabled=true;return;}
     cb.checked=old.checked;
+    cb.disabled=!!old.disabled;
     cb.addEventListener('change',function(){ fxProxyChange(cb,id,old); });
-    old.addEventListener('change',function(){ cb.checked=old.checked; });
+    old.addEventListener('change',function(){
+      cb.checked=old.checked;
+      cb.disabled=!!old.disabled;
+    });
   });
 }
 function fxSync(){
   var host=document.getElementById('fxNew'); if(!host)return;
   host.querySelectorAll('input[data-proxy]').forEach(function(cb){
     var old=document.getElementById(cb.getAttribute('data-proxy'));
-    if(old&&cb.checked!==old.checked)cb.checked=old.checked;
+    if(!old)return;
+    if(cb.checked!==old.checked)cb.checked=old.checked;
+    if(cb.disabled!==!!old.disabled)cb.disabled=!!old.disabled;
   });
 }
 function fxProxyChange(cb,id,old){
@@ -3806,6 +3818,24 @@ function fxProxyChange(cb,id,old){
             .then(function(){return fxPost('/api/features/tlssc-restore?enabled=1');})
             .then(function(){ if(!old.checked)old.click(); fxRefresh(); })
             .catch(function(){ fxRefresh(); });
+        });
+      return;
+    }
+  }
+  // 互斥项：「免确认变道」与「变道自动打转向灯」不能同时开。
+  // 固件里就是这个约束（0x399 免确认变道会让车自己打灯），撞上时
+  // 提醒并代为关掉另一个，而不是让用户自己发现功能「没反应」。
+  if(cb.checked&&(id==='blinkToggle'||id==='labUlcNoConfirmToggle')){
+    var otherId=id==='blinkToggle'?'labUlcNoConfirmToggle':'blinkToggle';
+    var other=document.getElementById(otherId);
+    if(other&&other.checked){
+      cb.checked=false;
+      fxAsk('这两项不能同时开',
+        '「免确认变道」时车会自己打转向灯，再叠一层「变道自动打转向灯」会打架。',
+        '关掉另一个',function(){
+          other.click();
+          if(!old.checked)old.click();
+          fxRefresh();
         });
       return;
     }
@@ -3853,7 +3883,7 @@ function fxAsk(title,text,okLabel,onOk,onCancel){
   if(qi)qi.addEventListener('input',fxBuild);
   setInterval(function(){
     var pg=document.querySelector('.page.active');
-    if(pg&&pg.getAttribute('data-page')==='feifan')fxSync();
+    if(pg&&pg.getAttribute('data-page')==='settings')fxSync();
   },1000);
 })();
 </script>
