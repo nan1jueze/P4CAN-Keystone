@@ -87,6 +87,7 @@ padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:color-mix(in 
 .globaltop .live{font-size:13px;font-weight:500;color:var(--ink2);display:flex;align-items:center;gap:6px}
 .globaltop .live::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--green)}
 .globaltop .live.off::before{background:var(--red)}
+.globaltop .live.busy::before{background:#f5a623}
 .globaltop .live:not(.on):not(.off)::before{background:var(--ink3)}
 .page{display:none;padding:0 16px 24px}
 .page.active{display:block}
@@ -446,8 +447,6 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 .bottomnav .navbtn svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .bottomnav .navbtn.active{color:var(--blue)}
 .bottomnav .navbtn.hiddenByProfile{display:none}
-.fxSearch{display:flex;align-items:center;gap:8px;background:var(--card);border-radius:10px;padding:4px 12px;margin:0 0 14px}
-.fxSearch input{flex:1;border:0;background:none;outline:none;font-size:16px;min-height:40px;color:var(--ink)}
 .vehicleStatusRestore{display:none}
 .vehicleStatusRestore.show{display:flex}
 .profileCompact{padding:14px 16px}
@@ -514,9 +513,8 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 
 <header class="globaltop"><div class="logo">P4CAN-Ultra</div><div class="live" data-conn="">正在连接…</div></header>
 <main class="page active" data-page="home">
-<div class="pageTitle">驾驶</div><div class="pageSub">车辆状态与驾驶辅助功能。</div>
-<div class="fxSearch"><input id="fxSearchDrive" type="search" placeholder="搜索本页功能" autocomplete="off"></div>
-<section class="hero"><div class="modeRow"><span class="apStateDot"></span><span id="apModeLabel">自动辅助驾驶未开启</span></div><div class="mode" id="apMode">待机</div><div class="modeSub" id="apModeSub">等待自动辅助驾驶启动。</div><div class="battLine" id="homeBatteryLine">电池 —</div></section>
+<div class="pageTitle">常用</div><div class="pageSub">车辆状态与常用功能。</div>
+<section class="hero"><div class="modeRow"><span class="apStateDot"></span><span id="apModeLabel">自动辅助驾驶未开启</span></div><div class="mode" id="apMode">待机</div><div class="modeSub" id="apModeSub">等待自动辅助驾驶启动。</div></section>
 <section class="card quickStrip threeCols tuCols3" id="homeQuickStrip">
 <div class="quickMini" id="nagQuickTile"><div class="qt">NAG 提醒抑制</div><div class="qs" id="nagModeSub">模式 —</div><label class="toggle"><input id="nagToggle" type="checkbox"/><span class="track"></span></label></div>
 <div class="quickMini" id="blinkQuickTile"><div class="qt">自动转向灯</div><div class="qs" id="blinkSub">仅 NOA 时</div><label class="toggle"><input id="blinkToggle" type="checkbox"/><span class="track"></span></label></div>
@@ -548,6 +546,9 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 </div>
 </section>
 <div class="softNote">「被封车辆」和「恢复 TLSSC」是免重启的前提，通常不需要单独操作；关闭「被封车辆」会连带关闭它们。</div>
+</main>
+<main class="page" data-page="assist">
+<div class="pageTitle">驾驶</div><div class="pageSub">驾驶辅助的进阶功能。全部只在开关打开时生效。</div>
 <div class="sectionhead"><div class="sectiontitle">辅助驾驶</div></div>
 <section class="card">
 <div class="listrow clickable" data-panel="panelNag" id="nagSettingsRow"><div><div class="listkey">NAG 提醒抑制</div><div class="listdesc" id="setNagDesc">减少自动辅助驾驶期间方向盘上的接管提醒。</div></div><span class="chev">›</span></div>
@@ -571,7 +572,6 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 </main>
 <main class="page" data-page="lighting">
 <div class="pageTitle">灯光与车身</div><div class="pageSub">灯光改写会真的控制车辆灯光，请只在安全环境使用；爆闪期间可随时停止。</div>
-<div class="fxSearch"><input id="fxSearchLighting" type="search" placeholder="搜索本页功能" autocomplete="off"></div>
 <section class="card">
 <div class="labControlRow"><div><div class="labControlTitle">Autopilot 中的手动远光</div><div class="labControlSub">AP 中向前推一次拨杆开启，再推一次关闭。</div></div><label class="toggle"><input aria-label="Autopilot 中的手动远光" id="lightingAp" type="checkbox" disabled/><span class="track"></span></label></div>
 <div class="labControlRow"><div><div class="labControlTitle">远光爆闪</div><div class="labControlSub">仅拨杆手势。快速拉三次开始，再拉一次停止。70 毫秒亮 / 灭。</div></div><label class="toggle"><input aria-label="远光爆闪" id="lightingHighStrobe" type="checkbox" disabled/><span class="track"></span></label></div>
@@ -585,18 +585,8 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 </section>
 <div class="softNote">这些项会改写或应答一帧真实的原厂帧，并且只在开关打开时通过三路 CAN 总线发送。</div>
 </main>
-<main class="page" data-page="records">
-<div class="pageTitle">记录</div><div class="pageSub">抓包、开机记录与诊断。全部只读，不发送任何帧。</div>
-<div class="fxSearch"><input id="fxSearchRecords" type="search" placeholder="搜索本页功能" autocomplete="off"></div>
-<section class="card">
-<div class="listrow clickable" data-panel="panelCapture"><div><div class="listkey">CAN 抓包</div><div class="listdesc">记录 CAN 帧并导出 CSV · 参数与启停都在同一张卡里</div></div><span class="chev">›</span></div>
-<div class="listrow clickable" data-panel="panelDiag"><div><div class="listkey">诊断 / 恢复</div><div class="listdesc">开机记录 · 电池 · 计数器 · 恢复操作</div></div><span class="chev">›</span></div>
-</section>
-<div class="softNote">研究用记录器（CAN 研究记录、驾驶员监控抓包）在「实验室」里。</div>
-</main>
 <main class="page" data-page="settings">
 <div class="pageTitle">系统</div><div class="pageSub">车辆配置、连接、硬件与维护。</div>
-<div class="fxSearch"><input id="fxSearchSys" type="search" placeholder="搜索本页功能" autocomplete="off"></div>
 <section class="card profile profileCompact">
 <div class="profileCompactMain"><span class="profileBadge" id="activeProfileBadge">YL</span><div class="profileIdentity"><div class="profileEyebrow">车辆配置 · 启动时锁定</div><span class="profileModel" id="activeProfileModel">Model Y L</span><div class="profileVersion" id="profileVersion">P4CAN-Ultra · —</div></div><button class="profileChangeInline" id="changeProfileBtn">更改</button></div>
 <div class="profileChips"><span id="activeProfileCan">Party + VH</span><span id="activeProfileTurn">拨杆 · 0x249</span><span id="activeProfileCaps">NAG · ADV EAP · EU</span></div>
@@ -631,6 +621,12 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 <div class="listrow clickable" data-panel="panelOta"><div><div class="listkey">固件更新</div><div class="listdesc">安装应用程序 .bin 文件</div></div><span class="chev">›</span></div>
 <div class="listrow clickable" id="rebootRow"><div><div class="listkey">重启 P4CAN-Ultra</div><div class="listdesc">重新启动控制器</div></div><span class="chev">›</span></div>
 </section>
+<div class="sectionhead"><div class="sectiontitle">记录与诊断</div></div>
+<section class="card">
+<div class="listrow clickable" data-panel="panelCapture"><div><div class="listkey">CAN 抓包</div><div class="listdesc">记录 CAN 帧并导出 CSV · 参数与启停都在同一张卡里</div></div><span class="chev">›</span></div>
+<div class="listrow clickable" data-panel="panelDiag"><div><div class="listkey">诊断 / 恢复</div><div class="listdesc">开机记录 · 电池 · 计数器 · 恢复操作</div></div><span class="chev">›</span></div>
+</section>
+<div class="softNote">研究用记录器（CAN 研究记录、驾驶员监控抓包）在「实验室」里。</div>
 <div class="sectionhead"><div class="sectiontitle">重置</div><div class="sectionnote">红色为破坏性操作</div></div>
 <section class="card">
 <div class="listrow clickable" id="resetSettingsBtn"><div><div class="listkey">重置功能设置</div><div class="listdesc">重置功能 · 保留车辆配置和连接</div></div><span class="chev">›</span></div>
@@ -901,7 +897,7 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 </div></section>
 <!--P4CAN-FEIFAN-PANELS-END-->
 
-<nav aria-label="主导航" class="bottomnav" id="bottomNav"><button class="navbtn active" data-page="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg><span>驾驶</span></button><button class="navbtn" data-page="lighting"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.6 1 1.5 1 2.5h6c0-1 .3-1.9 1-2.5A6 6 0 0 0 12 3z"/></svg><span>灯光与车身</span></button><button class="navbtn" data-page="records"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg><span>记录</span></button><button class="navbtn" data-page="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12a7 7 0 0 0 .1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6A7 7 0 0 0 19 12z"/></svg><span>系统</span></button><button class="navbtn hiddenByProfile" data-page="lab" id="labNavBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3v6L4.5 18a2 2 0 0 0 1.7 3h11.6a2 2 0 0 0 1.7-3L14 9V3"/><path d="M8 3h8"/></svg><span>实验室</span></button></nav>
+<nav aria-label="主导航" class="bottomnav" id="bottomNav"><button class="navbtn active" data-page="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg><span>常用</span></button><button class="navbtn" data-page="assist"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3"/><path d="M5 7l2 2"/><path d="M19 7l-2 2"/><path d="M12 12a5 5 0 0 1 5 5H7a5 5 0 0 1 5-5z"/></svg><span>驾驶</span></button><button class="navbtn" data-page="lighting"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.6 1 1.5 1 2.5h6c0-1 .3-1.9 1-2.5A6 6 0 0 0 12 3z"/></svg><span>灯光与车身</span></button><button class="navbtn" data-page="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12a7 7 0 0 0 .1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6A7 7 0 0 0 19 12z"/></svg><span>系统</span></button><button class="navbtn hiddenByProfile" data-page="lab" id="labNavBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3v6L4.5 18a2 2 0 0 0 1.7 3h11.6a2 2 0 0 0 1.7-3L14 9V3"/><path d="M8 3h8"/></svg><span>实验室</span></button></nav>
 <div class="sheetback" id="sheetback"></div>
 <section class="sheet" id="actionSheet"><div class="handle"></div><div class="sheett" id="actionSheetTitle">选择操作</div><div class="sheets" id="actionSheetSub">选择此按键手势要执行的操作。</div><div class="actionSheetList" id="actionChoices"></div><button class="sheetCancel" id="actionCancel">取消</button></section>
 <div class="sheetback selectSheetBack" id="selectSheetBack"></div>
@@ -1152,7 +1148,7 @@ function closePanels(dir='back'){const shown=document.querySelector('.panel.show
 function panelBack(btn){const p=btn.closest('.panel');const target=p?.dataset.runtimeBack||p?.dataset.backTarget||'';if(target)openPanel(target,'','back');else closePanels('back')}
 document.querySelectorAll('[data-panel]').forEach(r=>r.onclick=()=>openPanel(r.dataset.panel));document.querySelectorAll('.backbtn').forEach(b=>b.onclick=()=>panelBack(b));
 $('nagAdvancedOpen').onclick=()=>{const card=$('nagAdvancedCard');const expanded=card.classList.toggle('tuUiHidden')===false;$('nagAdvancedOpen').setAttribute('aria-expanded',String(expanded));if(expanded)card.scrollIntoView({behavior:'smooth',block:'nearest'});};
-function setConn(good){document.querySelectorAll('[data-conn]').forEach(e=>{if(otaUiPhase==='uploading'){e.textContent='更新中…';e.className='live busy';return}if(otaUiPhase==='rebooting'){e.textContent='重启中…';e.className='live busy';return}if(otaUiPhase==='reconnecting'){e.textContent='正在重新连接…';e.className='live busy';return}if(downloadInProgress){e.textContent=downloadProgress===null?'下载中…':`Downloading… ${downloadProgress}%`;e.className='live busy';return}e.textContent=good?'已连接':'已断开';e.className='live'+(good?' ok':'')})}
+function setConn(good){document.querySelectorAll('[data-conn]').forEach(e=>{if(otaUiPhase==='uploading'){e.textContent='更新中…';e.className='live busy';return}if(otaUiPhase==='rebooting'){e.textContent='重启中…';e.className='live busy';return}if(otaUiPhase==='reconnecting'){e.textContent='正在重新连接…';e.className='live busy';return}if(downloadInProgress){e.textContent=downloadProgress===null?'下载中…':`Downloading… ${downloadProgress}%`;e.className='live busy';return}e.textContent=good?'已连接':'已断开';e.className='live'+(good?' on':' off')})}
 function ok(){lastOk=Date.now();setConn(true)}addEventListener('ff-link-ok',function(){ok()});setInterval(()=>{if(otaUiPhase!=='idle'){setConn(true);return}if(downloadInProgress){setConn(true);return}if(Date.now()-lastOk>4200)setConn(false)},700);
 async function downloadFile(url,name,label){if(downloadInProgress)return;downloadInProgress=true;downloadStartedAt=Date.now();downloadManaged=true;setDownloadProgress(0);try{const response=await fetch(url,{cache:'no-store'});if(!response.ok)throw Error(response.status);lastOk=Date.now();const total=Math.max(0,Number(response.headers.get('Content-Length'))||0);if(response.body&&total>0){const reader=response.body.getReader(),parts=[];let done=0,lastPct=-1;for(;;){const r=await reader.read();if(r.done)break;if(!r.value)continue;parts.push(r.value);done+=r.value.byteLength;const pct=Math.min(99,Math.floor(done*100/total));if(pct!==lastPct){lastPct=pct;setDownloadProgress(pct)}}const blob=new Blob(parts,{type:response.headers.get('Content-Type')||'application/octet-stream'});parts.length=0;setDownloadProgress(100);saveDownloadedBlob(blob,name)}else{const blob=await response.blob();setDownloadProgress(100);saveDownloadedBlob(blob,name)};await new Promise(r=>setTimeout(r,250))}catch(e){}finally{downloadInProgress=false;downloadManaged=false;downloadProgress=null;setConn(Date.now()-lastOk<=4200);if(typeof forcePoll==='function')setTimeout(()=>forcePoll(),0)}}
 function setDownloadProgress(value){downloadProgress=value===null?null:Math.max(0,Math.min(100,Math.round(Number(value)||0)));setConn(true)}
@@ -1892,22 +1888,10 @@ function renderCanDiagnostics(s){
    拿不到才用估算值并明确标注「估算」。 */
   let battLastMs=0;
   function renderBattery(b){
-    const home=$('homeBatteryLine');
     const num=v=>(typeof v==='number'&&isFinite(v))?v:null;
     const soc=num(b&&b.batterySoc),uiSoc=num(b&&b.uiSocPct);
     const range=num(b&&b.rangeKm),health=num(b&&b.healthPct);
     const full=num(b&&b.fullPackKwh),rem=num(b&&b.nominalRemainingKwh);
-    if(home){
-      if(!b||b.ok===false){home.textContent='电池 —'}
-      else{
-        const parts=[];
-        parts.push(soc!==null?('电量 '+Math.round(soc)+'%'):'电量 —');
-        if(uiSoc!==null&&soc!==null&&Math.round(uiSoc)!==Math.round(soc))parts.push('车机 '+Math.round(uiSoc)+'%');
-        if(range!==null)parts.push('续航 '+Math.round(range)+' km'+(b.rangeEstimated?'（估算）':''));
-        if(health!==null)parts.push('健康 '+Math.round(health)+'%');
-        home.textContent=parts.join(' · ');
-      }
-    }
     const set=(id,v)=>{const e=$(id);if(e)e.textContent=v};
     set('battSoc',soc!==null?(Math.round(soc*10)/10+'%'):'—');
     set('battUiSoc',uiSoc!==null?(Math.round(uiSoc)+'%'):'—');
@@ -3702,26 +3686,6 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
         },function(){banned.checked=true;});
     },true);
   })();
-
-  /* 3) 页内搜索：按文字过滤当前页的行 */
-  ['fxSearchDrive','fxSearchLighting','fxSearchRecords','fxSearchSys'].forEach(function(id){
-    var inp=q(id);if(!inp)return;
-    inp.addEventListener('input',function(){
-      var page=inp.closest('.page');if(!page)return;
-      var txt=inp.value.trim().toLowerCase();
-      page.querySelectorAll('.listrow,.detailRow').forEach(function(row){
-        var hit=!txt||(row.textContent||'').toLowerCase().indexOf(txt)>=0;
-        row.classList.toggle('ffHide',!hit);
-      });
-      page.querySelectorAll('.card').forEach(function(card){
-        var rows=card.querySelectorAll('.listrow,.detailRow');
-        if(!rows.length)return;
-        var any=Array.prototype.some.call(rows,function(r){return !r.classList.contains('ffHide');});
-        card.classList.toggle('ffHide',!any);
-      });
-      if(!txt)page.querySelectorAll('.ffHide').forEach(function(el){el.classList.remove('ffHide');});
-    });
-  });
 
   /* 4) 功能写入通道探活（原「更多功能」页的探针，这里进页即探） */
   function probe(){if(typeof window.ffProbe==='function')try{window.ffProbe();}catch(e){}}
