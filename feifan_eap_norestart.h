@@ -47,6 +47,25 @@
 //   I) 新增 feifanEapNrBootPrime()：setup() 里 CAN 任务起来之后、Wi-Fi/BLE/Web
 //      启动之前立刻抢发首帧，抢在车机锁存之前到位。
 //
+// 本版（nr5）相对上一版（nr4）的改动 —— 修「车机重启完再重启」
+// ------------------------------------------------------------------
+//   实测现象：上车后车机重启一次，重启完又重启一次。
+//   设备侧证据（从 NVS 直接读出）：被封车辆=开、TLSSC 恢复=开、免重启=开，
+//   缓存帧有效且是真实 DLC 6（1B 00 00 00 00 00），所以不是配置没生效。
+//   成因：nr3/nr4 的「0x331 静默 >=6 s → 车机重启过 → 有界重开窗口」把车机
+//   自己的重启当成了「该重新铺帧」的信号。车机在**运行中**看到 DAS 配置
+//   变化会重启去重读，于是我们每重开一次窗口就换来一次重启。
+//   改法：
+//     · 车端一旦自己发 0x331（= 车机已起来）就**关窗停手**，不再只是让位。
+//     · 0x331 静默只记事件，不再触发重开。
+//     · 本唤醒周期内车端说过话，就不再开任何补发窗口（打开开关也一样，
+//       页面 JSON 里 stockSeen=true 可以看到）。
+//     · 唯一例外：车机重启发生在「距我们上次补发 >=60 s」之后，且每个唤醒
+//       周期最多再补一次 —— 那种重启多半不是我们引起的，补一次是合理的。
+//     · 整车睡着（总线静默 >=60 s）后复位，下一轮唤醒重新允许补发。
+//   代价：如果车机锁存配置的时刻早于本板第一帧，补发仍然来不及 —— 那时
+//   会看到一次重启，但不会再有第二次。
+//
 // 边界与安全
 // ----------
 //   · 只在「被封车辆」+「TLSSC 恢复」都打开时才动作。少了任何一个都
@@ -80,6 +99,8 @@
 #define FEIFAN_EAP_NR_CYCLE_MAX_MS     600000u  // 每个唤醒周期补发总时长上限（10 min）
 #define FEIFAN_EAP_NR_SLEEP_RESET_MS    60000u  // 整线静默 >=60 s 视为睡着，醒来重开新周期
 #define FEIFAN_EAP_NR_RBT_CAP               6u  // 疑似车机重启事件环形缓冲条数
+#define FEIFAN_EAP_NR_LATE_REARM_GAP_MS  60000u  // nr5：距上次补发 >=60 s 才算「隔了很久」
+#define FEIFAN_EAP_NR_MAX_LATE_REARMS        1u  // nr5：每个唤醒周期最多再补一次
 #define FEIFAN_EAP_NR_BOOT_PRIME_FRAMES     3u  // 上电抢发帧数
 #define FEIFAN_EAP_NR_BOOT_PRIME_GAP_MS     2u  // 上电抢发帧间隔
 
@@ -98,6 +119,7 @@ enum EapNrEndReason : uint8_t {
   EAP_NR_END_FRAMES,      // 帧数到上限
   EAP_NR_END_DISABLED,    // 开关/前提被关掉
   EAP_NR_END_SLEEP,       // 整车睡着
+  EAP_NR_END_STOCK,       // nr5：车端已开始自己发 0x331，车机已起来 → 停手
 };
 
 struct EapNrRbtEvent {
@@ -139,6 +161,8 @@ static volatile bool eapNrWasAsleep = false;     // 见过整车静默 >=60 s
 static volatile bool eapNrStockHold = false;     // 车端在发 0x331，正在让位
 static volatile uint32_t eapNrStockYield = 0;    // 让位周期计数
 static volatile bool eapNrFreeRearmPending = false;
+static volatile bool eapNrStockSeenCycle = false;  // nr5：本唤醒周期内车端是否已自己发过 0x331
+static volatile uint8_t eapNrLateRearms = 0;        // nr5：本唤醒周期已用掉的「隔了很久」补发次数
 static volatile uint32_t eapNrLastRxTotal = 0;
 static volatile uint32_t eapNrLastTickMs = 0;   // 上一次 tick 的时刻（用于识别任务被停过）
 static volatile uint32_t eapNrLastRxChangeMs = 0;
@@ -165,6 +189,7 @@ static const char *eapNrEndReasonName(uint8_t r) {
     case EAP_NR_END_FRAMES: return "frames";
     case EAP_NR_END_DISABLED: return "disabled";
     case EAP_NR_END_SLEEP: return "sleep";
+    case EAP_NR_END_STOCK: return "stock-talking";
     default: return "none";
   }
 }
@@ -177,6 +202,7 @@ static void eapNrRecordRbt(uint32_t now) {
   e.replayOk = eapNrReplayOk;
   e.lastReplayAgeMs = eapNrLastReplayMs ? (uint32_t)(now - eapNrLastReplayMs) : 0u;
   e.windowOpen = eapNrWindowOpen;
+  bootRecorderRbt(e.silenceMs);
   eapNrRbtHead = (uint8_t)((eapNrRbtHead + 1u) % FEIFAN_EAP_NR_RBT_CAP);
   if (eapNrRbtCount < FEIFAN_EAP_NR_RBT_CAP) eapNrRbtCount++;
 }
@@ -191,6 +217,7 @@ static void eapNrOpenWindow(uint32_t now, uint8_t why, bool freeRearm) {
   eapNrEndReason = EAP_NR_END_NONE;
   if (!freeRearm && eapNrRearms < 0xFFu) eapNrRearms++;
   eapNrLastRearmMs = start;
+  bootRecorderWindow(true, why);
   if (!eapNrCycleStartMs) eapNrCycleStartMs = start;
   P4CAN_SERIAL_PRINTF("[EAP-NR] window open reason=%s free=%d rearms=%u len=%u valid=%d\n",
                       eapNrArmReasonName(why), freeRearm ? 1 : 0,
@@ -203,10 +230,21 @@ static void eapNrCloseWindow(uint32_t now, uint8_t why) {
   eapNrCycleMs += (uint32_t)(now - eapNrWindowStartMs);
   eapNrWindowOpen = false;
   eapNrEndReason = why;
+  bootRecorderWindow(false, why);
   P4CAN_SERIAL_PRINTF("[EAP-NR] window close reason=%s burst=%u ok=%lu fail=%lu busy=%lu\n",
                       eapNrEndReasonName(why), (unsigned)eapNrBurst,
                       (unsigned long)eapNrReplayOk, (unsigned long)eapNrReplayFail,
                       (unsigned long)eapNrReplayBusy);
+}
+
+// nr5：允许再补一次的条件 —— 距我们上一次补发已经隔了很久。
+// 紧跟着我们自己的注入发生的车机重启，多半就是注入引起的，再补只会再来一次；
+// 隔了很久才发生的重启更可能是车机自己的事，那一次补发是合理的。
+static bool eapNrLateRearmOk(uint32_t now) {
+  if (eapNrLateRearms >= FEIFAN_EAP_NR_MAX_LATE_REARMS) return false;
+  if (!eapNrLastReplayMs) return false;   // 本轮没补发过，谈不上「隔了很久」
+  if ((uint32_t)(now - eapNrLastReplayMs) < FEIFAN_EAP_NR_LATE_REARM_GAP_MS) return false;
+  return true;
 }
 
 static bool eapNrCanRearm(uint32_t now) {
@@ -327,6 +365,7 @@ static void feifanEapNrObserve331(const twai_message_t &f) {
     eapNrFreeRearmPending = true;
   eapNrStockRx++;
   eapNrStockMs = now ? now : 1u;
+  eapNrStockSeenCycle = true;   // nr5：车端说过话了，本轮不再补发
   // 只缓存我们真正要用的形状：byte0 高 2 位保留、低 6 位强制 SELF_DRIVING。
   uint8_t patched[8] = {};
   const uint8_t n = f.data_length_code > 8 ? 8 : f.data_length_code;
@@ -371,6 +410,7 @@ static bool eapNrTransmitOne() {
   if (eapNrBurst < 0xFFFFu) eapNrBurst++;
   if (err == ESP_OK) eapNrReplayOk++;
   else eapNrReplayFail++;
+  bootRecorderReplay(err == ESP_OK);
   return true;
 }
 
@@ -392,12 +432,16 @@ static bool eapNrTransmitOneBootPrime() {
   if (eapNrBurst < 0xFFFFu) eapNrBurst++;
   if (err == ESP_OK) eapNrReplayOk++;
   else eapNrReplayFail++;
+  bootRecorderReplay(err == ESP_OK);
   return true;
 }
 
 static void feifanEapNrBootPrime() {
   if (!eapNrEnabled) return;
   if (!bannedCar || !tlsscRestoreEnabled) return;
+  // nr5：本唤醒周期车端已经自己发过 0x331（车机已起来）就不再抢发，
+  // 否则等于往运行中的车机里塞一条会触发重启的配置。
+  if (eapNrStockSeenCycle) return;
   if (!activeCanBIsChassis() || !twaiReady) return;
   if (canTxAdministrativeHold || canUsbPassive()) return;
   if (!eapNrFrameValid || eapNrFrameLen == 0) return;
@@ -463,6 +507,8 @@ static void feifanEapNrTick() {
     eapNrCycleMs = 0;
     eapNrStockHold = false;
     eapNrFreeRearmPending = false;
+    eapNrStockSeenCycle = false;   // nr5：整车睡着 → 下一轮唤醒重新允许补发
+    eapNrLateRearms = 0;
     eapNrWasAsleep = true;
     return;
   }
@@ -477,27 +523,34 @@ static void feifanEapNrTick() {
   const bool stockTalking = eapNrStockMs &&
                             (uint32_t)(now - eapNrStockMs) < FEIFAN_EAP_NR_STOCK_GAP_MS;
   if (stockTalking) {
-    // 让位（不关窗）：读改重发那条路已经覆盖，不要和真帧抢总线。
+    // nr5：车端已经在自己发 0x331 —— 车机起来了。这一刻必须**停手**，不能
+    // 只是让位：车机在运行中看到 DAS 配置变化会重启去重读，我们继续铺补丁帧
+    // 就等于反复触发重启（实测「重启完再重启」就是这么来的）。之后交给读改
+    // 重发那条路，本唤醒周期内不再开任何补发窗口。
     if (!eapNrStockHold) eapNrStockHold = true;
     eapNrStockYield++;
-    if (eapNrFreeRearmPending) {
-      eapNrFreeRearmPending = false;
-      // 车端真帧中断后重新出现 = 车机重启过 → 免费续一张窗口，不占重开预算。
-      if (!eapNrWindowOpen && busAlive) eapNrOpenWindow(now, EAP_NR_ARM_STOCK_GAP, true);
-    }
+    eapNrFreeRearmPending = false;
+    eapNrStockSeenCycle = true;
+    if (eapNrWindowOpen) eapNrCloseWindow(now, EAP_NR_END_STOCK);
     return;
   }
 
   if (eapNrStockHold) {
-    // 0x331 静默 >= 6 s：判定车机重启过 → 记一条事件，然后恢复补发。
+    // 0x331 静默 >= 6 s：判定车机重启过 → 只记一条事件。
+    // nr5：不再无脑重开窗口（理由见上面 stockTalking）。只有「距上次补发已经
+    // 隔了很久」的车机重启才再补一次，且每个唤醒周期最多一次；重启记录始终保留，
+    // 用来判断黑屏到底是谁造成的。
     eapNrStockHold = false;
     eapNrRecordRbt(now);
-    if (!eapNrWindowOpen && busAlive && eapNrCanRearm(now))
-      eapNrOpenWindow(now, EAP_NR_ARM_REARM, false);
+    if (!eapNrWindowOpen && busAlive && eapNrLateRearmOk(now)) {
+      eapNrLateRearms++;
+      eapNrOpenWindow(now, EAP_NR_ARM_REARM, true);
+    }
   }
 
   if (!eapNrWindowOpen) {
     if (!busAlive) return;   // 总线没报文：不向死总线补发
+    if (eapNrStockSeenCycle) return;   // nr5：本轮车已说过话，不再补发
     if (!eapNrBootArmed) {
       eapNrBootArmed = true;
       eapNrOpenWindow(now, EAP_NR_ARM_BOOT, true);
@@ -572,6 +625,8 @@ static String feifanEapNrConfigJson() {
   j += ",\"rearms\":"; j += String((unsigned)eapNrRearms);
   j += ",\"maxRearms\":"; j += String((unsigned)FEIFAN_EAP_NR_MAX_REARMS);
   j += ",\"cycleMs\":"; j += String((unsigned long)eapNrCycleMs);
+  j += ",\"stockSeen\":"; j += eapNrStockSeenCycle ? "true" : "false";
+  j += ",\"canRearm\":"; j += eapNrCanRearm(now) ? "true" : "false";
   j += ",\"stockHold\":"; j += eapNrStockHold ? "true" : "false";
   j += ",\"stockYield\":"; j += String((unsigned long)eapNrStockYield);
   j += ",\"armReason\":\""; j += eapNrArmReasonName(eapNrArmReason); j += "\"";

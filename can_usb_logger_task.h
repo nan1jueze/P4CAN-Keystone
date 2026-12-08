@@ -179,6 +179,25 @@ static void canUsbTask(void *) {
                       (unsigned)j.length(), j.c_str());
         length = (size_t)snprintf(line, sizeof(line), "@DUMP,profile=%u\n",
                                   (unsigned)j.length());
+      } else if (strcmp(command, "DUMP BOOTREC") == 0) {
+        // 开机记录：本次上电的实时时间线 + 上一次落盘的摘要（断电也在）。
+        // 车里没有手机连热点时，用这条命令就能把上车那几秒的时间线取走。
+        String j = "{\"current\":";
+        j += bootRecorderJson(BOOTREC_ID_CAP, BOOTREC_TIMELINE_CAP);
+        j += ",\"last\":";
+        j += bootRecorderLastJson();
+        j += "}";
+        Serial.printf("[DUMP] system/bootrecorder %u bytes:\n%s\n[DUMP] end\n",
+                      (unsigned)j.length(), j.c_str());
+        length = (size_t)snprintf(line, sizeof(line), "@DUMP,bootrec=%u\n",
+                                  (unsigned)j.length());
+      } else if (strcmp(command, "DUMP BATT") == 0) {
+        // 电池：只读，和 GET /api/battery/stats 同一份数据。
+        String j = batteryStatsToJson();
+        Serial.printf("[DUMP] battery/stats %u bytes:\n%s\n[DUMP] end\n",
+                      (unsigned)j.length(), j.c_str());
+        length = (size_t)snprintf(line, sizeof(line), "@DUMP,batt=%u\n",
+                                  (unsigned)j.length());
       } else if (strncmp(command, "PROFILE ", 8) == 0) {
         // Write the vehicle profile from the console. Needed because the
         // recovery path is: factory reset -> profile gone -> board sits in

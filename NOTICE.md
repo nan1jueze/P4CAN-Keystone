@@ -16,8 +16,12 @@
 - TLSSC 免重启重写（`feifan_eap_norestart.h`）：真实 DLC 缓存、180 s 窗口、前 5 s 20 Hz、
   让位不关窗、有界重开、睡醒重开、上电抢发、疑似车机重启事件缓冲
 - 上电抢发（nr4）：CAN 提前安装 + 首帧抢发，总线未活不硬发
+- 免重启 nr5：车端自己发 0x331 即停手，不再因 0x331 静默重开窗口（修「重启完再重启」）
+- 新增开机记录器 `boot_recorder.h`：上电 120 s 内的总线/补发/疑似车机重启时间线
+  （`GET /api/system/bootrecorder`，串口 `DUMP BOOTREC`）
 - 新增只读硬件状态接口 `GET /api/system/hwinfo`（串口 `DUMP HWINFO`）
-- 新增电池只读接口 `GET /api/battery/stats`（0x292 / 0x352 / 0x33A）
+- 新增电池只读接口 `GET /api/battery/stats`（0x292 / 0x352 / 0x33A），仪表盘首页与诊断页显示
+- 新增串口 `DUMP BOOTREC` / `DUMP BATT`（车里没有手机连热点时也能取数据）
 - 仪表盘全中文（保留专业术语）
 - 版本号自成体系（见 README）
 

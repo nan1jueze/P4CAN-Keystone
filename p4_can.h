@@ -157,7 +157,11 @@ static esp_err_t p4CanReceiveRaw(uint8_t bus, twai_message_t *out, TickType_t wa
   __atomic_add_fetch(&p4CanRxPolls[bus], 1U, __ATOMIC_RELAXED);
   const esp_err_t err = twai_receive_v2(p4CanHandles[bus], out, wait);
   p4CanLastRxResult[bus] = err;
-  if (err == ESP_OK) p4CanObserveRx(bus);
+  if (err == ESP_OK) {
+    p4CanObserveRx(bus);
+    // 开机记录器：只读观测，不改变任何时序。
+    bootRecorderObserveRx(bus, out->identifier, out->extd != 0);
+  }
   return err;
 }
 static esp_err_t p4CanReadFrame(uint8_t bus, CanFrame *out) {

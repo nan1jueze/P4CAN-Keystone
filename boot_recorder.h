@@ -1,0 +1,292 @@
+// ─────────────────────────────────────────────────────────────
+// 开机记录器（boot flight recorder）
+//
+// 目的：把「上车那几秒到底发生了什么」变成可读的事实，而不是猜。
+//   · 每条总线第一次收到报文、第一次收到 0x331 的时刻
+//   · 我们自己第一次补发成功/失败的时刻
+//   · 补发窗口的每一次开/合与原因
+//   · 每条总线上前 48 个不同 CAN ID 的首次出现时刻
+//   · 疑似车机重启事件
+// 上电后 120 s 落一份摘要进 NVS（bootrec/last），断电也在；
+// 同时打一遍串口。页面用 GET /api/system/bootrecorder 读「本次 + 上次」。
+//
+// 全部是只读观测，不发任何帧，不改变任何时序。
+// ─────────────────────────────────────────────────────────────
+#pragma once
+
+#include <Arduino.h>
+#include <Preferences.h>
+#include <esp_system.h>
+
+#define BOOTREC_NS            "bootrec"
+#define BOOTREC_KEY_LAST      "last"
+#define BOOTREC_WINDOW_MS     120000u   // 上电后记录多久落盘
+#define BOOTREC_TIMELINE_CAP      64u
+#define BOOTREC_ID_CAP            48u
+#define BOOTREC_PERSIST_TL        24u   // 落盘时只留最近 24 条
+#define BOOTREC_PERSIST_IDS       24u
+#define BOOTREC_MAX_CHARS       1800u
+
+enum BootRecKind : uint8_t {
+  BR_BOOT = 0,
+  BR_CAN_READY,          // arg = 总线号
+  BR_BUS_ALIVE,          // arg = 总线号
+  BR_STOCK331,           // arg = 总线号
+  BR_REPLAY_OK,
+  BR_REPLAY_FAIL,
+  BR_WINDOW_OPEN,        // value = arm reason
+  BR_WINDOW_CLOSE,       // value = end reason
+  BR_MCU_REBOOT_SUSPECT,
+  BR_SLEEP,
+  BR_WAKE,
+  BR_TOGGLE,
+};
+
+struct BootRecEvent {
+  uint32_t ms;
+  uint8_t  kind;
+  uint8_t  arg;
+  uint16_t pad;
+  uint32_t value;
+};
+
+static BootRecEvent brTl[BOOTREC_TIMELINE_CAP] = {};
+static volatile uint8_t brTlHead = 0;
+static volatile uint8_t brTlCount = 0;
+static uint8_t  brIdSeen[3][256] = {};          // 11 位标准帧 bitmap
+static uint16_t brFirstId[BOOTREC_ID_CAP] = {};
+static uint32_t brFirstIdMs[BOOTREC_ID_CAP] = {};
+static uint8_t  brFirstIdBus[BOOTREC_ID_CAP] = {};
+static volatile uint8_t brFirstIdCount = 0;
+static volatile uint32_t brRxCount[3] = {0, 0, 0};
+static volatile uint32_t br331Count[3] = {0, 0, 0};
+static volatile uint32_t brFirstRxMs[3] = {0, 0, 0};
+static volatile uint32_t brFirst331Ms[3] = {0, 0, 0};
+static volatile uint32_t brCanReadyMs[3] = {0, 0, 0};
+static volatile uint32_t brFirstReplayOkMs = 0;
+static volatile uint32_t brFirstReplayFailMs = 0;
+static volatile uint32_t brWindowOpens = 0;
+static volatile uint32_t brWindowCloses = 0;
+static volatile uint32_t brRbtCount = 0;
+static volatile bool brSummaryDone = false;
+static volatile int brResetReason = 0;
+static uint32_t brT0 = 0;   // setup() 起点；时间线一律用 millis()-brT0，和串口 [BOOT] 行同一把尺
+
+static inline uint32_t bootRecNow() {
+  const uint32_t now = (uint32_t)millis();
+  return now > brT0 ? (uint32_t)(now - brT0) : 0u;
+}
+
+// 自带一份复位原因名称：can_core.h 里的 resetReasonName() 在本文件之后才定义。
+static const char *bootRecResetName(int r) {
+  switch ((esp_reset_reason_t)r) {
+    case ESP_RST_POWERON:   return "POWERON";
+    case ESP_RST_EXT:       return "EXTERNAL_RESET";
+    case ESP_RST_SW:        return "SOFTWARE_RESET";
+    case ESP_RST_PANIC:     return "PANIC";
+    case ESP_RST_INT_WDT:   return "INT_WDT";
+    case ESP_RST_TASK_WDT:  return "TASK_WDT";
+    case ESP_RST_WDT:       return "OTHER_WDT";
+    case ESP_RST_DEEPSLEEP: return "DEEPSLEEP";
+    case ESP_RST_BROWNOUT:  return "BROWNOUT";
+    case ESP_RST_SDIO:      return "SDIO";
+    default:                return "UNKNOWN";
+  }
+}
+
+static const char *bootRecKindName(uint8_t k) {
+  switch (k) {
+    case BR_BOOT: return "boot";
+    case BR_CAN_READY: return "can-ready";
+    case BR_BUS_ALIVE: return "bus-alive";
+    case BR_STOCK331: return "stock-331";
+    case BR_REPLAY_OK: return "replay-ok";
+    case BR_REPLAY_FAIL: return "replay-fail";
+    case BR_WINDOW_OPEN: return "window-open";
+    case BR_WINDOW_CLOSE: return "window-close";
+    case BR_MCU_REBOOT_SUSPECT: return "mcu-reboot-suspect";
+    case BR_SLEEP: return "sleep";
+    case BR_WAKE: return "wake";
+    case BR_TOGGLE: return "toggle";
+    default: return "note";
+  }
+}
+
+static void bootRecorderNote(uint8_t kind, uint8_t arg, uint16_t pad, uint32_t value) {
+  BootRecEvent &e = brTl[brTlHead];
+  e.ms = bootRecNow();
+  e.kind = kind;
+  e.arg = arg;
+  e.pad = pad;
+  e.value = value;
+  brTlHead = (uint8_t)((brTlHead + 1u) % BOOTREC_TIMELINE_CAP);
+  if (brTlCount < BOOTREC_TIMELINE_CAP) brTlCount++;
+}
+
+// 唯一的 RX 观测点：p4CanReceiveRaw() 拿到帧后调用一次。
+// 极轻：一次原子自增 + 一次 bitmap 查询，稳态下不改任何东西。
+static inline void bootRecorderObserveRx(uint8_t bus, uint32_t id, bool extd) {
+  if (bus >= 3u) return;
+  uint32_t now = bootRecNow();          // 接收热路径：只取一次时间
+  if (!now) now = 1u;
+  __atomic_add_fetch(&brRxCount[bus], 1u, __ATOMIC_RELAXED);
+  if (!brFirstRxMs[bus]) {
+    brFirstRxMs[bus] = now ? now : 1u;
+    bootRecorderNote(BR_BUS_ALIVE, bus, 0, now);
+  }
+  if (!extd && id <= 0x7FFu) {
+    const uint16_t slot = (uint16_t)(id >> 3);
+    const uint8_t bit = (uint8_t)(1u << (id & 7u));
+    if (!(brIdSeen[bus][slot] & bit)) {
+      brIdSeen[bus][slot] |= bit;
+      if (brFirstIdCount < BOOTREC_ID_CAP) {
+        const uint8_t i = brFirstIdCount;
+        brFirstId[i] = (uint16_t)id;
+        brFirstIdBus[i] = bus;
+        brFirstIdMs[i] = now;
+        brFirstIdCount = (uint8_t)(i + 1u);
+      }
+    }
+  }
+  if (id == 0x331u) {
+    __atomic_add_fetch(&br331Count[bus], 1u, __ATOMIC_RELAXED);
+    if (!brFirst331Ms[bus]) {
+      brFirst331Ms[bus] = now ? now : 1u;
+      bootRecorderNote(BR_STOCK331, bus, 0, now);
+    }
+  }
+}
+
+static void bootRecorderBegin(uint32_t bootStartMs) {
+  brT0 = bootStartMs;
+  brResetReason = (int)esp_reset_reason();
+  bootRecorderNote(BR_BOOT, 0, 0, (uint32_t)brResetReason);
+}
+
+static void bootRecorderCanReady(uint8_t bus) {
+  if (bus >= 3u || brCanReadyMs[bus]) return;
+  const uint32_t now = bootRecNow() ? bootRecNow() : 1u;
+  brCanReadyMs[bus] = now ? now : 1u;
+  bootRecorderNote(BR_CAN_READY, bus, 0, now);
+}
+
+static void bootRecorderReplay(bool ok) {
+  const uint32_t now = bootRecNow() ? bootRecNow() : 1u;
+  if (ok) {
+    if (!brFirstReplayOkMs) { brFirstReplayOkMs = now ? now : 1u; bootRecorderNote(BR_REPLAY_OK, 0, 0, now); }
+  } else {
+    if (!brFirstReplayFailMs) { brFirstReplayFailMs = now ? now : 1u; bootRecorderNote(BR_REPLAY_FAIL, 0, 0, now); }
+  }
+}
+
+static void bootRecorderWindow(bool open, uint8_t reason) {
+  if (open) __atomic_add_fetch(&brWindowOpens, 1u, __ATOMIC_RELAXED);
+  else      __atomic_add_fetch(&brWindowCloses, 1u, __ATOMIC_RELAXED);
+  bootRecorderNote(open ? BR_WINDOW_OPEN : BR_WINDOW_CLOSE, 0, 0, reason);
+}
+
+static void bootRecorderRbt(uint32_t silenceMs) {
+  __atomic_add_fetch(&brRbtCount, 1u, __ATOMIC_RELAXED);
+  bootRecorderNote(BR_MCU_REBOOT_SUSPECT, 0, 0, silenceMs);
+}
+
+// 紧凑 JSON。maxIds / maxTl 用来控制落盘体积。
+static String bootRecorderJson(uint8_t maxIds, uint8_t maxTl) {
+  String j = "{";
+  j += "\"resetReason\":"; j += String(brResetReason);
+  j += ",\"resetName\":\""; j += bootRecResetName(brResetReason); j += "\"";
+  j += ",\"rx\":[";
+  for (uint8_t b = 0; b < 3u; b++) {
+    if (b) j += ',';
+    j += "{\"bus\":"; j += String(b);
+    j += ",\"rx\":"; j += String((unsigned long)brRxCount[b]);
+    j += ",\"firstRxMs\":"; j += String((unsigned long)brFirstRxMs[b]);
+    j += ",\"canReadyMs\":"; j += String((unsigned long)brCanReadyMs[b]);
+    j += ",\"n331\":"; j += String((unsigned long)br331Count[b]);
+    j += ",\"first331Ms\":"; j += String((unsigned long)brFirst331Ms[b]);
+    j += "}";
+  }
+  j += "]";
+  j += ",\"firstReplayOkMs\":"; j += String((unsigned long)brFirstReplayOkMs);
+  j += ",\"firstReplayFailMs\":"; j += String((unsigned long)brFirstReplayFailMs);
+  j += ",\"windowOpens\":"; j += String((unsigned long)brWindowOpens);
+  j += ",\"windowCloses\":"; j += String((unsigned long)brWindowCloses);
+  j += ",\"mcuReboots\":"; j += String((unsigned long)brRbtCount);
+  j += ",\"ids\":[";
+  const uint8_t nIds = brFirstIdCount < maxIds ? brFirstIdCount : maxIds;
+  for (uint8_t i = 0; i < nIds; i++) {
+    if (i) j += ',';
+    char buf[16];
+    snprintf(buf, sizeof(buf), "0x%03X", (unsigned)brFirstId[i]);
+    j += "{\"bus\":"; j += String(brFirstIdBus[i]);
+    j += ",\"id\":\""; j += buf; j += "\"";
+    j += ",\"ms\":"; j += String((unsigned long)brFirstIdMs[i]);
+    j += "}";
+  }
+  j += "]";
+  j += ",\"timeline\":[";
+  const uint8_t nTl = brTlCount < maxTl ? brTlCount : maxTl;
+  for (uint8_t i = 0; i < nTl; i++) {
+    // 新的在前
+    const uint8_t idx = (uint8_t)((brTlHead + BOOTREC_TIMELINE_CAP - 1u - i) % BOOTREC_TIMELINE_CAP);
+    const BootRecEvent &e = brTl[idx];
+    if (i) j += ',';
+    j += "{\"ms\":"; j += String((unsigned long)e.ms);
+    j += ",\"k\":\""; j += bootRecKindName(e.kind); j += "\"";
+    j += ",\"a\":"; j += String((unsigned)e.arg);
+    j += ",\"v\":"; j += String((unsigned long)e.value);
+    j += "}";
+  }
+  j += "]}";
+  return j;
+}
+
+static void bootRecorderPrintSerial() {
+  P4CAN_SERIAL_PRINTLN("[BOOTREC] -- power-on record --");
+  for (uint8_t b = 0; b < 3u; b++) {
+    P4CAN_SERIAL_PRINTF("[BOOTREC] bus%u canReady=%lu ms firstRx=%lu ms rx=%lu n331=%lu first331=%lu ms\n",
+                        (unsigned)b, (unsigned long)brCanReadyMs[b],
+                        (unsigned long)brFirstRxMs[b], (unsigned long)brRxCount[b],
+                        (unsigned long)br331Count[b], (unsigned long)brFirst331Ms[b]);
+  }
+  P4CAN_SERIAL_PRINTF("[BOOTREC] firstReplayOk=%lu ms firstReplayFail=%lu ms windows=%lu/%lu mcuReboots=%lu reset=%s\n",
+                      (unsigned long)brFirstReplayOkMs, (unsigned long)brFirstReplayFailMs,
+                      (unsigned long)brWindowOpens, (unsigned long)brWindowCloses,
+                      (unsigned long)brRbtCount,
+                      bootRecResetName(brResetReason));
+  const uint8_t nTl = brTlCount;
+  for (uint8_t i = 0; i < nTl; i++) {
+    const uint8_t idx = (uint8_t)((brTlHead + BOOTREC_TIMELINE_CAP - 1u - i) % BOOTREC_TIMELINE_CAP);
+    const BootRecEvent &e = brTl[idx];
+    P4CAN_SERIAL_PRINTF("[BOOTREC]   %8lu ms  %-20s arg=%u value=%lu\n",
+                        (unsigned long)e.ms, bootRecKindName(e.kind),
+                        (unsigned)e.arg, (unsigned long)e.value);
+  }
+}
+
+static void bootRecorderPersist() {
+  String s = bootRecorderJson(BOOTREC_PERSIST_IDS, BOOTREC_PERSIST_TL);
+  if (s.length() > BOOTREC_MAX_CHARS) s = s.substring(0, BOOTREC_MAX_CHARS);
+  Preferences p;
+  if (!p.begin(BOOTREC_NS, false)) return;
+  p.putString(BOOTREC_KEY_LAST, s);
+  p.end();
+}
+
+static String bootRecorderLastJson() {
+  Preferences p;
+  if (!p.begin(BOOTREC_NS, true)) return String("null");
+  String s = p.getString(BOOTREC_KEY_LAST, "");
+  p.end();
+  if (!s.length()) return String("null");
+  return s;
+}
+
+// loop() 里调：到点落盘 + 打串口，各只做一次。
+static void bootRecorderTick() {
+  if (brSummaryDone) return;
+  if ((uint32_t)millis() < BOOTREC_WINDOW_MS) return;
+  brSummaryDone = true;
+  bootRecorderPersist();
+  bootRecorderPrintSerial();
+}

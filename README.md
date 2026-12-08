@@ -58,6 +58,8 @@ esptool --chip esp32p4 -p COM3 -b 460800 write_flash -z 0x10000 .pio/build/nr/fi
 |---|---|
 | `STATUS` | 免重启链路状态：`banned / restore / nr / nrValid / stock / repOk / burst` 等 |
 | `DUMP HWINFO` | 与 `GET /api/system/hwinfo` 同一份硬件状态 |
+| `DUMP BOOTREC` | 与 `GET /api/system/bootrecorder` 同一份开机时间线（本次 + 上次落盘） |
+| `DUMP BATT` | 与 `GET /api/battery/stats` 同一份电池 / 续航数据 |
 | `DUMP PROFILE` | 与 `GET /api/profile/status` 同一份，含实际生效的 CAN 引脚 |
 | `LOGGER START PASSIVE` / `LOGGER STOP` | USB CAN 记录器 |
 
@@ -67,7 +69,29 @@ esptool --chip esp32p4 -p COM3 -b 460800 write_flash -z 0x10000 .pio/build/nr/fi
 |---|---|
 | `GET /api/system/hwinfo` | 芯片 / PSRAM / Flash / 温度 / Wi-Fi / 蓝牙 / 运行时（只读） |
 | `GET /api/battery/stats` | 电池 SOC / SOH / 满充容量 / 车机续航（只读） |
+| `GET /api/system/bootrecorder` | 上电时间线：每条总线首帧、首条 0x331、补发时刻、疑似车机重启（只读） |
 | `GET /api/system/can-gpio` | CAN 引脚映射（读 / 写需重启） |
+
+## 车机免重启（nr5）
+
+车机（MCU）在启动时读一次 DAS 配置，锁存到「封禁」就会自己重启去重读。
+本固件的免重启做法是：在车机读到配置之前，就把一条改过字节的 `0x331`
+（SELF_DRIVING）铺到总线上。
+
+**nr5 修正的关键点**：车端一旦开始自己发 `0x331`，说明车机已经起来了。
+这时候继续往总线上铺补丁帧，车机在运行中看到 DAS 配置变化会**再重启一次**。
+旧逻辑把「0x331 静默 6 秒」当成「该重新铺帧了」，于是把一次重启放大成两次。
+
+现在的行为：
+
+- 车端自己发 `0x331` → **立刻停手**，不再补发
+- `0x331` 静默 → 只记录事件，**不再**触发重开窗口
+- 唯一例外：车机重启发生在「距上次补发 ≥60 秒」之后，且每个唤醒周期最多再补一次
+- 整车睡着（总线静默 ≥60 s）后复位，下一轮唤醒重新允许补发
+
+判断「到底是我们补晚了还是车机自己在重启」用 `GET /api/system/bootrecorder`
+（串口 `DUMP BOOTREC`）：它会记下每条总线第一次收到报文、第一次收到 `0x331`、
+我们第一次补发成功的时刻，以及每次疑似车机重启。
 
 ## 许可
 

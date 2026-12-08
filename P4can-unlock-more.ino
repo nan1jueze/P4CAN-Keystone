@@ -1,4 +1,4 @@
-// P4CAN-Ultra v3.40.2 - Model 3/Y / Model YL firmware
+// P4CAN-Ultra v3.40.7 - Model 3/Y / Model YL firmware
 
 #include <Arduino.h>
 #include <WiFi.h>
@@ -29,6 +29,8 @@
 #define P4CAN_SERIAL_DIAGNOSTICS 0
 #endif
 #include "serial_diag.h"
+// 开机记录器：必须在 p4_can.h 之前 —— 它的 RX 观测点挂在 p4CanReceiveRaw() 上。
+#include "boot_recorder.h"
 // PATCHED FOR THIS BOARD. The two guards that used to sit here required
 // diagnostics off and CDC on boot, because the USB CAN logger owns `Serial`.
 // This unit's Type-C is a CH343 USB-UART bridge and the P4's native USB is not
@@ -72,7 +74,7 @@
 // 版本规则（我们自己的体系）：末位每改一次 +1；末位满 10 进中间位、末位归 0；
 // 中间位满 50 进主版本、中间位与末位归 0。例：3.39.3 → 3.39.4 … 3.39.9 → 3.40.0 …
 // 3.49.9 → 4.0.0。用 tools/bump_version.py 递增，不要手改。
-#define FW_VERSION "v3.40.2"
+#define FW_VERSION "v3.40.7"
 
 #include "continuous_ap_fsm_pure.h"
 #include "p4can_core_state.h"
@@ -97,6 +99,7 @@
 
 void setup() {
   bootTime = millis();
+  bootRecorderBegin((uint32_t)bootTime);
   Serial.begin(115200);
   delay(30);   // nr4：300 -> 30 ms。CH343 只需要几十毫秒就稳定。
   if (!p4NetworkPrepare())
@@ -256,6 +259,7 @@ void setup() {
     if (!earlyOk) restartP4CanSafely();
     P4CAN_SERIAL_PRINTF("[BOOT] early CAN installed at %lu ms\n",
                         (unsigned long)(millis() - bootTime));
+    for (uint8_t bus = 0; bus < P4_CAN_COUNT; ++bus) bootRecorderCanReady(bus);
     feifanEapNrBootPrime();
   }
   // 灯光功能（作者 v3.35.6 整页）：AP 远光 / 频闪 / 后雾灯 / 动态刹车灯。
@@ -399,6 +403,8 @@ void loop() {
     );
   }
 #endif
+  // 开机记录器：上电 120 s 后落一份摘要进 NVS 并打一遍串口（各只做一次）。
+  bootRecorderTick();
   // 上游 Wi-Fi 中继：每秒轮询 STA 状态 / 重试 / 补开 NAFT。
   // 只动 Wi-Fi，不碰 CAN/BLE，失败也不重启任何东西。
   p4UpLoop();

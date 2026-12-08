@@ -13,6 +13,17 @@
 
 static void httpPedalMapStats(){server.send(200,"application/json",pedalMapStatsJson());}
 
+// 开机记录器：本次上电的实时记录 + 上一次落盘的摘要（断电也在）。
+// 只读，不发任何帧。用来回答「上车那几秒到底发生了什么」。
+static void httpBootRecorder() {
+  String j = "{\"current\":";
+  j += bootRecorderJson(BOOTREC_ID_CAP, BOOTREC_TIMELINE_CAP);
+  j += ",\"last\":";
+  j += bootRecorderLastJson();
+  j += "}";
+  server.send(200, "application/json", j);
+}
+
 static void httpPedalMapSet() {
   if (!activeProfilePedalMapSupported()) {
     server.send(409, "application/json", "{\"ok\":false,\"error\":\"PedalMap is unavailable for current vehicle/CAN topology\"}");
@@ -6026,6 +6037,7 @@ static void webTask(void *arg) {
   // CAN GPIO repair channel must stay reachable in setup / GPIO-fault mode.
   server.on("/api/system/can-gpio", HTTP_GET, httpCanGpioStatus);
   server.on("/api/system/hwinfo", HTTP_GET, httpSystemHwInfo);
+  server.on("/api/system/bootrecorder", HTTP_GET, httpBootRecorder);
   server.on("/api/battery/stats", HTTP_GET, httpBatteryStats);
   server.on("/api/system/can-gpio", HTTP_POST, httpCanGpioSet);
   server.on("/api/wifi/status", HTTP_GET, httpWifiStatus);

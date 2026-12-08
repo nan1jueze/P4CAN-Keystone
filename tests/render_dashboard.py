@@ -25,9 +25,12 @@ with sync_playwright() as pw:
  page.wait_for_timeout(1000)
  # Drive the production renderer with explicit simulated traffic; no hardware claim.
  page.evaluate('''data=>{document.body.classList.remove('setup-active');universalBootReady=false;nagCfg={method:0,enabled:false};renderHomeFast(data);}''',snapshot)
+ # 界面按要求改成中文后，总线角色显示为 车身 / 底盘 / PARTY（PARTY 保留原名）。
+ ROLE_ZH={'BODY':'车身','CHASSIS':'底盘','PARTY':'PARTY'}
  for n,role in [(1,'BODY'),(2,'CHASSIS'),(3,'PARTY')]:
   assert page.locator(f'#homeCan{n}Name').is_visible()
-  assert role in page.locator(f'#homeCan{n}Name').inner_text()
+  got=page.locator(f'#homeCan{n}Name').inner_text()
+  assert ROLE_ZH[role] in got,(n,role,got)
  assert page.locator('#can2Badge').inner_text()=='BUS OFF'
  assert page.locator('#can1Traffic').inner_text()=='LIVE'
  assert page.locator('#can2Traffic').inner_text()=='NO DATA'
