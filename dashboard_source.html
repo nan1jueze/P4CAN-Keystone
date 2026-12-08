@@ -238,6 +238,11 @@ padding:calc(6px + env(safe-area-inset-top)) 8px 6px;background:color-mix(in srg
 .detailRow.clickable:active{background:var(--fill)}
 .detailLeft{font-size:16px}
 .detailSub{font-size:13px;color:var(--ink2);margin-top:1px}
+/* These classes are row internals: .detailRow/.listrow provide the gutter via
+   padding. Hung straight under a card (relay state, capture state, capture
+   rows) they had none, so the text sat flush against the card edge. */
+section.card>.detailSub,section.card>.ffMono,section.card>.rv,section.card>.labRaw,
+.card>.detailSub,.card>.ffMono,.card>.rv,.card>.labRaw{padding-left:var(--rowpad);padding-right:var(--rowpad)}
 .detailValue{font-size:15px;color:var(--ink2)}
 .detailValue.action{color:var(--ink)}
 .destructiveRow .detailLeft{color:var(--red)}
