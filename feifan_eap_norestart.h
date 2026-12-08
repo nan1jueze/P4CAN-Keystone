@@ -536,29 +536,28 @@ static void feifanEapNrTick() {
   const bool stockTalking = eapNrStockMs &&
                             (uint32_t)(now - eapNrStockMs) < FEIFAN_EAP_NR_STOCK_GAP_MS;
   if (stockTalking) {
-    // nr5：车端已经在自己发 0x331 —— 车机起来了。这一刻必须**停手**，不能
-    // 只是让位：车机在运行中看到 DAS 配置变化会重启去重读，我们继续铺补丁帧
-    // 就等于反复触发重启（实测「重启完再重启」就是这么来的）。之后交给读改
-    // 重发那条路，本唤醒周期内不再开任何补发窗口。
+    // nr6：车端已经在自己发 0x331 —— 车机起来了。这里**不能停手**。
+    // 实车开机记录（设备 NVS 里的时间线）：本板 CAN 64 ms 就绪，67 ms 就把
+    // 补丁帧发出去了，可那时总线还静（第一帧别的报文 180 ms 才到），帧等于
+    // 丢在空总线上；车自己的 0x331 到 413 ms 才出现，车机正是在这前后读 DAS
+    // 配置。nr5 恰恰在这里关窗 —— 等于把补丁帧掐在车机开口的那一刻，
+    // 车机随后读到的只剩原厂那帧「封禁」配置，于是锁存、重启。
+    // 现在窗口开着就一直补发：无论车机什么时候读，读到的都是改过的。
+    // 代价：车机在运行中看到配置变化有可能触发它重启。为避免「重启→重开
+    // 窗口→再重启」的循环，检测到车机重启（0x331 静默）就**关窗**，而不是
+    // 重开窗口；本唤醒周期也只开一次窗口。
     if (!eapNrStockHold) eapNrStockHold = true;
     eapNrStockYield++;
     eapNrFreeRearmPending = false;
     eapNrStockSeenCycle = true;
-    if (eapNrWindowOpen) eapNrCloseWindow(now, EAP_NR_END_STOCK);
-    return;
-  }
-
-  if (eapNrStockHold) {
-    // 0x331 静默 >= 6 s：判定车机重启过 → 只记一条事件。
-    // nr5：不再无脑重开窗口（理由见上面 stockTalking）。只有「距上次补发已经
-    // 隔了很久」的车机重启才再补一次，且每个唤醒周期最多一次；重启记录始终保留，
-    // 用来判断黑屏到底是谁造成的。
+    // 不关窗，继续补发。
+  } else if (eapNrStockHold) {
+    // 0x331 静默 >= 6 s：判定车机重启过 → 记一条事件，并**关窗**。
+    // nr6：不再重开窗口（避免我们自己把一次重启放大成多次）。让位之后总线
+    // 上仍有读改重发那一份，车机读到什么是它自己的事，我们不再加剧。
     eapNrStockHold = false;
     eapNrRecordRbt(now);
-    if (!eapNrWindowOpen && busAlive && eapNrLateRearmOk(now)) {
-      eapNrLateRearms++;
-      eapNrOpenWindow(now, EAP_NR_ARM_REARM, true);
-    }
+    if (eapNrWindowOpen) eapNrCloseWindow(now, EAP_NR_END_STOCK);
   }
 
   if (!eapNrWindowOpen) {

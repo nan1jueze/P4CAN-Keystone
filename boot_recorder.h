@@ -26,6 +26,7 @@
 #define BOOTREC_PERSIST_TL        24u   // 落盘时只留最近 24 条
 #define BOOTREC_PERSIST_IDS       24u
 #define BOOTREC_MAX_CHARS       1800u
+#define BOOTREC_SECONDS            60u  // 每秒每总线的收帧直方图，用来看出车机重启
 
 enum BootRecKind : uint8_t {
   BR_BOOT = 0,
@@ -70,6 +71,9 @@ static volatile uint32_t brWindowCloses = 0;
 static volatile uint32_t brRbtCount = 0;
 static volatile bool brSummaryDone = false;
 static volatile int brResetReason = 0;
+// 每秒每总线的收帧数（0..59 s）。车机重启 = 它所在总线掉到 0。
+static uint16_t brSecBus[3][BOOTREC_SECONDS] = {};
+static uint16_t brSecReplay[BOOTREC_SECONDS] = {};
 static uint32_t brT0 = 0;   // setup() 起点；时间线一律用 millis()-brT0，和串口 [BOOT] 行同一把尺
 
 static inline uint32_t bootRecNow() {
@@ -134,6 +138,10 @@ static inline void bootRecorderObserveRx(uint8_t bus, uint32_t id, bool extd) {
     brFirstRxMs[bus] = now ? now : 1u;
     bootRecorderNote(BR_BUS_ALIVE, bus, 0, now);
   }
+  {
+    const uint32_t sec = now / 1000u;
+    if (sec < BOOTREC_SECONDS) brSecBus[bus][sec]++;
+  }
   if (!extd && id <= 0x7FFu) {
     const uint16_t slot = (uint16_t)(id >> 3);
     const uint8_t bit = (uint8_t)(1u << (id & 7u));
@@ -173,6 +181,8 @@ static void bootRecorderCanReady(uint8_t bus) {
 static void bootRecorderReplay(bool ok) {
   const uint32_t now = bootRecNow() ? bootRecNow() : 1u;
   if (ok) {
+    const uint32_t sec = now / 1000u;
+    if (sec < BOOTREC_SECONDS) brSecReplay[sec]++;
     if (!brFirstReplayOkMs) { brFirstReplayOkMs = now ? now : 1u; bootRecorderNote(BR_REPLAY_OK, 0, 0, now); }
   } else {
     if (!brFirstReplayFailMs) { brFirstReplayFailMs = now ? now : 1u; bootRecorderNote(BR_REPLAY_FAIL, 0, 0, now); }
@@ -222,6 +232,22 @@ static String bootRecorderJson(uint8_t maxIds, uint8_t maxTl) {
     j += ",\"id\":\""; j += buf; j += "\"";
     j += ",\"ms\":"; j += String((unsigned long)brFirstIdMs[i]);
     j += "}";
+  }
+  j += "]";
+  j += ",\"sec\":[";
+  {
+    bool firstSec = true;
+    for (uint8_t s = 0; s < BOOTREC_SECONDS; s++) {
+      if (!brSecBus[0][s] && !brSecBus[1][s] && !brSecBus[2][s] && !brSecReplay[s]) continue;
+      if (!firstSec) j += ',';
+      firstSec = false;
+      j += "{\"t\":"; j += String((unsigned)s);
+      j += ",\"b\":["; j += String((unsigned)brSecBus[0][s]); j += ',';
+      j += String((unsigned)brSecBus[1][s]); j += ',';
+      j += String((unsigned)brSecBus[2][s]);
+      j += "],\"r\":"; j += String((unsigned)brSecReplay[s]);
+      j += "}";
+    }
   }
   j += "]";
   j += ",\"timeline\":[";

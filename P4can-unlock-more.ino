@@ -1,4 +1,4 @@
-// P4CAN-Ultra v3.41.1 - Model 3/Y / Model YL firmware
+// P4CAN-Ultra v3.41.2 - Model 3/Y / Model YL firmware
 
 #include <Arduino.h>
 #include <WiFi.h>
@@ -74,7 +74,7 @@
 // 版本规则（我们自己的体系）：末位每改一次 +1；末位满 10 进中间位、末位归 0；
 // 中间位满 50 进主版本、中间位与末位归 0。例：3.39.3 → 3.39.4 … 3.39.9 → 3.40.0 …
 // 3.49.9 → 4.0.0。用 tools/bump_version.py 递增，不要手改。
-#define FW_VERSION "v3.41.1"
+#define FW_VERSION "v3.41.2"
 
 #include "continuous_ap_fsm_pure.h"
 #include "p4can_core_state.h"
