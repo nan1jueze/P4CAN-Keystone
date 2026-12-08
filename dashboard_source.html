@@ -476,6 +476,7 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 .profileModel{font-size:17px;font-weight:600;display:block}
 .profileVersion{font-size:12px;color:var(--ink2)}
 .profileChangeInline{color:var(--blue);font-size:15px;font-weight:600;padding:8px;flex:0 0 auto}
+.btnDanger{flex:0 0 auto;min-height:34px;padding:6px 16px;border-radius:100px;background:rgba(255,59,48,.12);color:var(--red);font-size:15px;font-weight:600}
 .profileChips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .profileChips span{font-size:12px;color:var(--ink2);background:var(--fill);border-radius:100px;padding:3px 10px}
 .deviceOverview{padding:14px 16px}
@@ -531,7 +532,7 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 <div class="setupFine">如需更改车型，请在此处操作。</div>
 </div>
 </section>
-<div aria-modal="true" class="warningModal" id="migrationNoticeModal" role="dialog"><div class="warningCard"><div class="warningIcon">!</div><div class="warningTitle">重要固件更新</div><div class="warningLead">P4CAN-Ultra 已升级至新的 Universal 固件架构。</div><div class="warningText"><strong>之前的固件设置和已保存的配置已被清除，避免不兼容的设置被带过来。</strong><br/><br/>请先选择准确的车型，再继续操作。<br/><br/>选择车辆配置并重启 P4CAN-Ultra 前，CAN 发送和注入功能将保持关闭。</div><div class="warningBtns" style="grid-template-columns:1fr"><button class="warningBtn danger" id="migrationContinueBtn">继续</button></div></div></div><div aria-modal="true" class="warningModal" id="profileConfirmModal" role="dialog"><div class="warningCard"><div class="warningIcon">✓</div><div class="warningTitle" style="color:var(--ink)">确认车辆配置</div><div class="warningLead">重启前请核对车型和 CAN 拓扑。</div><div class="warningText" id="profileConfirmSummary" style="white-space:pre-line"></div><div class="warningBtns"><button class="warningBtn" id="cancelProfileSave">返回</button><button class="warningBtn danger" id="confirmProfileSave">确认并重启</button></div></div></div><div class="rebootScreen" id="profileRebootScreen"><div><div class="rebootMark"></div><div class="rebootTitle" id="profileRebootTitle">正在重启 P4CAN-Ultra</div><div class="rebootSub" id="profileRebootSub">正在初始化 CAN 前应用车辆配置…</div></div></div>
+<div aria-modal="true" class="warningModal" id="resetApplyWarningModal" role="dialog"><div class="warningCard"><div class="warningIcon">!</div><div class="warningTitle">确认重置</div><div class="warningLead">此操作不可撤销。</div><div class="warningText" id="resetApplySummary" style="white-space:pre-line"></div><div class="warningBtns"><button class="warningBtn" id="cancelResetApply">取消</button><button class="warningBtn danger" id="confirmResetApply">确认重置</button></div></div></div><div aria-modal="true" class="warningModal" id="migrationNoticeModal" role="dialog"><div class="warningCard"><div class="warningIcon">!</div><div class="warningTitle">重要固件更新</div><div class="warningLead">P4CAN-Ultra 已升级至新的 Universal 固件架构。</div><div class="warningText"><strong>之前的固件设置和已保存的配置已被清除，避免不兼容的设置被带过来。</strong><br/><br/>请先选择准确的车型，再继续操作。<br/><br/>选择车辆配置并重启 P4CAN-Ultra 前，CAN 发送和注入功能将保持关闭。</div><div class="warningBtns" style="grid-template-columns:1fr"><button class="warningBtn danger" id="migrationContinueBtn">继续</button></div></div></div><div aria-modal="true" class="warningModal" id="profileConfirmModal" role="dialog"><div class="warningCard"><div class="warningIcon">✓</div><div class="warningTitle" style="color:var(--ink)">确认车辆配置</div><div class="warningLead">重启前请核对车型和 CAN 拓扑。</div><div class="warningText" id="profileConfirmSummary" style="white-space:pre-line"></div><div class="warningBtns"><button class="warningBtn" id="cancelProfileSave">返回</button><button class="warningBtn danger" id="confirmProfileSave">确认并重启</button></div></div></div><div class="rebootScreen" id="profileRebootScreen"><div><div class="rebootMark"></div><div class="rebootTitle" id="profileRebootTitle">正在重启 P4CAN-Ultra</div><div class="rebootSub" id="profileRebootSub">正在初始化 CAN 前应用车辆配置…</div></div></div>
 
 <div class="app">
 
@@ -653,9 +654,9 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 <div class="softNote">研究用记录器（CAN 研究记录、驾驶员监控抓包）在「实验室」里。</div>
 <div class="sectionhead"><div class="sectiontitle">重置</div><div class="sectionnote">红色为破坏性操作</div></div>
 <section class="card">
-<div class="listrow clickable" id="resetSettingsBtn"><div><div class="listkey">重置功能设置</div><div class="listdesc">重置功能 · 保留车辆配置和连接</div></div><span class="chev">›</span></div>
-<div class="listrow clickable" id="resetNvsKeepBleBtn"><div><div class="listkey">重置配置 · 保留 S3XY</div><div class="listdesc">重置车辆、Wi-Fi 和功能 · 保留 S3XY 数据</div></div><span class="chev">›</span></div>
-<div class="listrow clickable" id="factoryResetBtn"><div><div class="listkey nvsDanger">恢复出厂设置</div><div class="listdesc">清除所有设置、Wi-Fi 和已配对按键</div></div><span class="chev">›</span></div>
+<div class="labControlRow"><div><div class="labControlTitle">重置范围</div><div class="labControlSub" id="resetScopeDesc">只清除功能开关，保留车型与 Wi-Fi</div></div><select aria-label="重置范围" class="selectArrow labSelect" id="resetScope"><option value="settings">仅功能设置</option><option value="config">功能 + 车辆配置 + Wi-Fi</option></select></div>
+<div class="listrow"><div><div class="listkey">保留 S3XY 数据</div><div class="listdesc" id="resetKeepS3xyDesc">保留已配对按键、映射与 BLE 绑定</div></div><label class="toggle"><input aria-label="保留 S3XY 数据" id="resetKeepS3xy" type="checkbox" checked/><span class="track"></span></label></div>
+<div class="listrow"><div><div class="listkey nvsDanger">执行重置</div><div class="listdesc" id="resetApplyDesc">会重启 P4CAN-Ultra，操作不可撤销</div></div><button class="btnDanger" id="resetApplyBtn" type="button">重置</button></div>
 </section>
 </main>
 
@@ -2399,9 +2400,29 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
   q('tlsscRestoreToggle').onchange=e=>{if(e.target.checked){e.target.checked=false;q('restoreConfirmCheck').checked=false;q('confirmRestoreEnable').disabled=true;openModal('restoreWarningModal')}else{post('/api/features/tlssc-restore?enabled=0').then(r=>r.json()).then(applyFeatures).catch(()=>refreshFeatures())}};
   q('restoreConfirmCheck').onchange=e=>q('confirmRestoreEnable').disabled=!e.target.checked;q('cancelRestoreEnable').onclick=()=>{closeModal('restoreWarningModal');refreshFeatures()};q('confirmRestoreEnable').onclick=async()=>{if(!q('restoreConfirmCheck').checked)return;try{const r=await post('/api/features/tlssc-restore?enabled=1');applyFeatures(await r.json());closeModal('restoreWarningModal')}catch(e){;refreshFeatures()}};
 
-  q('resetSettingsBtn').onclick=()=>openModal('resetSettingsWarningModal');q('cancelResetSettings').onclick=()=>closeModal('resetSettingsWarningModal');q('confirmResetSettings').onclick=async()=>{showReconnectScreen('正在重置固件设置','保留车型配置、Wi-Fi 设置与 S3XY 蓝牙数据。\n如果关闭了自动加入，请手动重新连接 P4CAN-Ultra Wi-Fi。');try{await post('/api/system/reset-settings');waitForP4CanReconnect({title:'正在重置固件设置'})}catch(e){q('profileRebootScreen').classList.remove('show');otaUiPhase='idle';}};
-  q('resetNvsKeepBleBtn').onclick=()=>openModal('resetNvsKeepBleWarningModal');q('cancelResetNvsKeepBle').onclick=()=>closeModal('resetNvsKeepBleWarningModal');q('confirmResetNvsKeepBle').onclick=async()=>{showReconnectScreen('重置 NVS · 保留 S3XY 和 BLE','清除车型配置、Wi-Fi、设置与诊断信息，保留 S3XY 设备表、映射与 BLE 绑定。\n请重新连接默认的 P4CAN-Ultra Wi-Fi 并重新选择车型。');try{await post('/api/system/reset-nvs-keep-ble');waitForP4CanReconnect({title:'重置 NVS · 保留 S3XY 和 BLE',minWaitMs:2600})}catch(e){q('profileRebootScreen').classList.remove('show');otaUiPhase='idle';}};
-  q('factoryResetBtn').onclick=()=>openModal('factoryWarningModal');q('cancelFactoryReset').onclick=()=>closeModal('factoryWarningModal');q('confirmFactoryReset').onclick=async()=>{showReconnectScreen('正在恢复出厂设置并重启','擦除全部 NVS（含 Wi-Fi 凭据），然后返回车型设置模式。\n如果关闭了自动加入，请重新连接默认的 P4CAN-Ultra Wi-Fi。');try{await post('/api/system/factory-reset');waitForP4CanReconnect({title:'正在恢复出厂设置并重启',minWaitMs:2600})}catch(e){q('profileRebootScreen').classList.remove('show');otaUiPhase='idle';}};
+  q('resetApplyBtn').onclick=()=>{
+    const scope=q('resetScope').value,keepS3xy=q('resetKeepS3xy').checked;
+    let plan;
+    if(scope==='settings') plan={url:'/api/system/reset-settings',title:'正在重置功能设置',sub:'保留车型配置、Wi-Fi 设置与 S3XY 蓝牙数据。',summary:'功能开关将恢复默认。\n车型配置、Wi-Fi 设置和 S3XY 数据都会保留。'};
+    else if(keepS3xy) plan={url:'/api/system/reset-nvs-keep-ble',title:'正在重置配置',sub:'清除车型配置、Wi-Fi 与功能设置，保留 S3XY 设备表、映射与 BLE 绑定。\n请重新连接默认的 P4CAN-Ultra Wi-Fi 并重新选择车型。',summary:'将清除：车型配置、Wi-Fi 设置、功能开关、诊断记录。\n将保留：S3XY 设备表、映射、BLE 绑定。'};
+    else plan={url:'/api/system/factory-reset',title:'正在恢复出厂设置',sub:'擦除全部 NVS（含 Wi-Fi 凭据与 S3XY 数据），然后返回车型设置模式。',summary:'将清除：所有设置、Wi-Fi 凭据、S3XY 设备与配对信息。\n设备将返回首次启动的车型设置模式。'};
+    q('resetApplySummary').textContent=plan.summary;
+    openModal('resetApplyWarningModal');
+    q('cancelResetApply').onclick=()=>closeModal('resetApplyWarningModal');
+    q('confirmResetApply').onclick=async()=>{
+      closeModal('resetApplyWarningModal');
+      showReconnectScreen(plan.title,plan.sub);
+      try{await post(plan.url);waitForP4CanReconnect({title:plan.title,minWaitMs:2600});}
+      catch(e){q('profileRebootScreen').classList.remove('show');otaUiPhase='idle';}
+    };
+  };
+  function resetScopeSync(){
+    const scope=q('resetScope').value;
+    q('resetKeepS3xy').disabled=(scope==='settings');
+    q('resetScopeDesc').textContent=scope==='settings'?'只清除功能开关，保留车型与 Wi-Fi':'清除功能、车辆配置与 Wi-Fi，设备重启后需重新选车型';
+    q('resetKeepS3xyDesc').textContent=scope==='settings'?'此范围下 S3XY 数据始终保留':'保留已配对按键、映射与 BLE 绑定';
+  }
+  q('resetScope').onchange=resetScopeSync;resetScopeSync();
   q('migrationContinueBtn').onclick=()=>closeModal('migrationNoticeModal');
 
   async function boot(){
