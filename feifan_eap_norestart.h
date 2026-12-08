@@ -1,0 +1,597 @@
+// ─────────────────────────────────────────────────────────────
+// TLSSC 免重启（TLSSC anti-restart）—— 「更多功能」里的一个独立开关
+//
+// 要解决的问题
+// ------------
+// TLSSC 恢复（vehicle_logic.h 的 doInjectTlsscRestore）只做一件事：
+// 收到车自己发的 0x331 DAS_autopilotConfig → 把 byte0 低 6 位改成
+// 0x1B（SELF_DRIVING）→ 原帧照发 + 我们再补一份改过的。
+//
+// 这是「车发一帧、我们改一帧」的旁路改写，不是主动造帧。而车机（MCU）
+// 只在自己启动时读一次 DAS 配置并锁存：如果那一刻总线上还没有被改过的
+// 0x331，车机就锁存「封禁」，随即自行重启去重读 —— 用户看到的就是每轮
+// 上电黑屏重启一次。上游 Flipper 项目的文档也把 TLSSC Restore 直接标成
+// "Triggers MCU reboot"。
+//
+// 本开关做的事情
+// --------------
+//   1) 把「上一次成功补丁过的 0x331 载荷」缓存到 NVS（每个上电周期最多
+//      写一次，避免频繁擦写）。断电后仍在，下一轮上电即可用。
+//   2) 开一个补发窗口，把这条缓存帧补发回总线 —— 不等车先发。这样车机在
+//      启动读配置的任何时刻，总线上都已经有一条 SELF_DRIVING 的 0x331。
+//   3) 车自己开始发 0x331 就**让位**（不关窗），回到「跟随原厂 + 读改重发」。
+//   4) 窗口到期/帧数到上限就停手；车机重启（0x331 静默）会有界重开。
+//   5) 开关默认开启；v3.29.3-nr2 起换新 NVS key，旧版升级后也是开启，
+//      用户随时可以在页面里关掉（关掉后的状态同样持久化）。
+//
+// 本版（nr3）相对上一版（nr2）的改动 —— 每一条都对应一个已知的失败模式
+// ------------------------------------------------------------------------
+//   A) 缓存帧长度按**真实 DLC** 落盘/读回。
+//      旧版落盘写死 8 字节、读回也写死 8 字节，而 Model 3/Y 的 0x331 实际是
+//      6 字节：断电重启后补发的是**畸形帧**（DLC 8）。别的分支把同类实现
+//      撤下的直接原因就是这个。新增 NVS key `eapHexLen`；旧版留下的 16-hex
+//      缓存长度未知，本轮**不用于补发**，等车端第一帧 0x331 到达后按真实
+//      长度重建并落盘（页面 JSON 里 `cacheLegacy=true` 可见，自愈一次）。
+//   B) 窗口 60 s → 180 s。实车实测板子上电到车机真正开始发 0x331 之间可差
+//      2~3 分钟，60 s 覆盖不到车机读配置那一刻。
+//   C) 窗口前 5 s 以 20 Hz 抢发，之后回落到 10 Hz。
+//   D) 车端出现 0x331 只**让位不关窗**；让位门槛由 2 s 改为「0x331 静默 6 s」。
+//      旧版 2 s 门槛在原车帧间隔 > 2 s 时会变成「真帧/10 帧补发」交替注入。
+//   E) 窗口到期后允许**有界重开**：每个唤醒周期 ≤3 次、两次间隔 ≥30 s、
+//      周期总时长 ≤10 min；且要求总线是活的（1 s 内有报文），不向休眠总线补发。
+//   F) 车端真帧在「中断 ≥6 s 后」重新出现 = 车机重启过 → **免费续一张窗口**，
+//      不占重开预算（因为它是被车的真实行为触发的，不是我们自己在泵）。
+//   G) 整车静默 ≥60 s 视为睡着：关窗并复位本轮预算，下次唤醒重新开窗。
+//   H) 新增「疑似车机重启」事件环形缓冲（6 条）+ JSON 字段，用来判断黑屏
+//      到底是补帧没赶上、还是车机自己在应用配置。
+//   I) 新增 feifanEapNrBootPrime()：setup() 里 CAN 任务起来之后、Wi-Fi/BLE/Web
+//      启动之前立刻抢发首帧，抢在车机锁存之前到位。
+//
+// 边界与安全
+// ----------
+//   · 只在「被封车辆」+「TLSSC 恢复」都打开时才动作。少了任何一个都
+//     直接返回，绝不替用户决定去改 DAS 配置。
+//   · 只走 CAN B（chassis / VH），与 0x331 的原生路由一致。
+//   · 过和普通注入一样的闸门：TX 屏障、管理员挂起、USB 被动、epoch。
+//   · 没有缓存帧（首次使用 / 旧版长度未知）时什么都不发，页面显示
+//     「等待首帧」，不做无依据的合成帧。
+//   · 所有发送失败只计数，不阻断 CAN 任务。
+//   · 已知时序限制：如果车机比本板更早读完配置（板子供电晚于车机启动），
+//     任何软件补发都来不及 —— 那是硬件取电问题，不是这里能解决的。
+// ─────────────────────────────────────────────────────────────
+#pragma once
+
+#define FEIFAN_EAP_NR_NS      "feifan"   // 与 feifan_api.h 同一个命名空间
+// v3.29.3-nr2 起默认开启。换新 key 让旧版（默认关闭、NVS 里存过 eapNr=0）
+// 升级后也拿到「开启」这个新默认；用户之后在页面里关闭仍会正常持久化。
+#define FEIFAN_EAP_NR_KEY_ON  "eapNrOn"    // 开关本身（跨上电保持）
+#define FEIFAN_EAP_NR_KEY_HEX "eapHex"     // 缓存的 0x331 载荷（hex，长度随帧）
+#define FEIFAN_EAP_NR_KEY_LEN "eapHexLen"  // 缓存帧的精确 DLC（Model 3/Y 原生 6，不是 8）
+
+#define FEIFAN_EAP_NR_WINDOW_MS        180000u  // 单个补发窗口（nr2 是 60 s）
+#define FEIFAN_EAP_NR_FAST_MS            5000u  // 窗口前 5 s 抢发
+#define FEIFAN_EAP_NR_FAST_PERIOD_MS       50u  // 抢发周期 = 20 Hz
+#define FEIFAN_EAP_NR_PERIOD_MS           100u  // 稳态周期 = 10 Hz
+#define FEIFAN_EAP_NR_MAX_FRAMES         1800u  // 单个窗口最多补发帧数
+#define FEIFAN_EAP_NR_STOCK_GAP_MS       6000u  // 0x331 静默 >=6 s = 车机重启过 / 让位结束
+#define FEIFAN_EAP_NR_BUS_ALIVE_MS       1000u  // 1 s 内有报文才算总线活着
+#define FEIFAN_EAP_NR_MAX_REARMS            3u  // 每个唤醒周期最多重开次数
+#define FEIFAN_EAP_NR_REARM_MIN_GAP_MS  30000u  // 两次重开的最小间隔
+#define FEIFAN_EAP_NR_CYCLE_MAX_MS     600000u  // 每个唤醒周期补发总时长上限（10 min）
+#define FEIFAN_EAP_NR_SLEEP_RESET_MS    60000u  // 整线静默 >=60 s 视为睡着，醒来重开新周期
+#define FEIFAN_EAP_NR_RBT_CAP               6u  // 疑似车机重启事件环形缓冲条数
+#define FEIFAN_EAP_NR_BOOT_PRIME_FRAMES     3u  // 上电抢发帧数
+#define FEIFAN_EAP_NR_BOOT_PRIME_GAP_MS     2u  // 上电抢发帧间隔
+
+enum EapNrArmReason : uint8_t {
+  EAP_NR_ARM_NONE = 0,
+  EAP_NR_ARM_BOOT,        // 板子上电后第一次开窗
+  EAP_NR_ARM_WAKE,        // 整车从休眠恢复
+  EAP_NR_ARM_REARM,       // 0x331 静默 >=6 s 判定车机重启，有界重开
+  EAP_NR_ARM_STOCK_GAP,   // 车端真帧中断后重新出现，免费续窗
+  EAP_NR_ARM_TOGGLE,      // 用户在页面上刚打开开关
+};
+
+enum EapNrEndReason : uint8_t {
+  EAP_NR_END_NONE = 0,
+  EAP_NR_END_TIMEOUT,     // 窗口时长到
+  EAP_NR_END_FRAMES,      // 帧数到上限
+  EAP_NR_END_DISABLED,    // 开关/前提被关掉
+  EAP_NR_END_SLEEP,       // 整车睡着
+};
+
+struct EapNrRbtEvent {
+  uint32_t atMs;             // 事件时刻（uptime ms）
+  uint32_t silenceMs;        // 当时 0x331 已经静默多久
+  uint16_t burst;            // 当时本窗口已补发帧数
+  uint32_t replayOk;         // 当时累计成功补发
+  uint32_t lastReplayAgeMs;  // 距上一次补发多久（0 = 从未补发）
+  bool     windowOpen;       // 事件发生时窗口是否还开着
+};
+
+static volatile bool eapNrEnabled = true;       // 开关（NVS 持久化，默认开启）
+static uint8_t eapNrFrame[8] = {};              // 缓存的那条 0x331（已补丁）
+static volatile uint8_t eapNrFrameLen = 0;      // 缓存帧的真实 DLC
+static volatile bool eapNrFrameValid = false;
+static volatile bool eapNrPersisted = false;    // 本轮上电是否已写过 NVS
+static volatile uint8_t eapNrPersistedLen = 0;  // 已落盘的那条长度（长度变了要重写）
+static volatile bool eapNrCacheLegacy = false;  // NVS 里是旧版 8 字节缓存，长度未知，本轮不用
+static volatile uint32_t eapNrStockRx = 0;      // 收到的车端 0x331 帧数
+static volatile uint32_t eapNrStockMs = 0;      // 最近一次车端 0x331 的时刻
+static volatile uint32_t eapNrReplayOk = 0;
+static volatile uint32_t eapNrReplayFail = 0;
+static volatile uint32_t eapNrReplayBusy = 0;   // TX 屏障锁被别的注入占用（让位，非真失败）
+static volatile uint32_t eapNrReplaySkip = 0;   // 因门控/缺数据跳过的周期数
+static volatile uint32_t eapNrLastReplayMs = 0;
+static volatile int16_t eapNrLastErr = 0;   // esp_err_t 高字节非零（如 TIMEOUT=0x107），int8_t 会截断
+static volatile uint32_t eapNrArmedMs = 0;      // 窗口起点（兼容旧字段）
+static volatile uint16_t eapNrBurst = 0;        // 本窗口已补发帧数
+
+// ── nr3 新增状态 ─────────────────────────────────────────────
+static volatile bool eapNrWindowOpen = false;
+static volatile uint32_t eapNrWindowStartMs = 0;
+static volatile uint8_t eapNrRearms = 0;         // 本唤醒周期已用掉的重开次数
+static volatile uint32_t eapNrLastRearmMs = 0;
+static volatile uint32_t eapNrCycleStartMs = 0;  // 本唤醒周期起点
+static volatile uint32_t eapNrCycleMs = 0;       // 本唤醒周期已累计的窗口时长
+static volatile bool eapNrBootArmed = false;     // 上电那一次窗口已经开过
+static volatile bool eapNrWasAsleep = false;     // 见过整车静默 >=60 s
+static volatile bool eapNrStockHold = false;     // 车端在发 0x331，正在让位
+static volatile uint32_t eapNrStockYield = 0;    // 让位周期计数
+static volatile bool eapNrFreeRearmPending = false;
+static volatile uint32_t eapNrLastRxTotal = 0;
+static volatile uint32_t eapNrLastTickMs = 0;   // 上一次 tick 的时刻（用于识别任务被停过）
+static volatile uint32_t eapNrLastRxChangeMs = 0;
+static volatile uint8_t eapNrArmReason = EAP_NR_ARM_NONE;
+static volatile uint8_t eapNrEndReason = EAP_NR_END_NONE;
+static EapNrRbtEvent eapNrRbt[FEIFAN_EAP_NR_RBT_CAP] = {};
+static volatile uint8_t eapNrRbtCount = 0;
+static volatile uint8_t eapNrRbtHead = 0;
+
+static const char *eapNrArmReasonName(uint8_t r) {
+  switch (r) {
+    case EAP_NR_ARM_BOOT: return "boot";
+    case EAP_NR_ARM_WAKE: return "wake";
+    case EAP_NR_ARM_REARM: return "rearm";
+    case EAP_NR_ARM_STOCK_GAP: return "stock-gap";
+    case EAP_NR_ARM_TOGGLE: return "toggle";
+    default: return "none";
+  }
+}
+
+static const char *eapNrEndReasonName(uint8_t r) {
+  switch (r) {
+    case EAP_NR_END_TIMEOUT: return "timeout";
+    case EAP_NR_END_FRAMES: return "frames";
+    case EAP_NR_END_DISABLED: return "disabled";
+    case EAP_NR_END_SLEEP: return "sleep";
+    default: return "none";
+  }
+}
+
+static void eapNrRecordRbt(uint32_t now) {
+  EapNrRbtEvent &e = eapNrRbt[eapNrRbtHead];
+  e.atMs = now;
+  e.silenceMs = eapNrStockMs ? (uint32_t)(now - eapNrStockMs) : 0u;
+  e.burst = eapNrBurst;
+  e.replayOk = eapNrReplayOk;
+  e.lastReplayAgeMs = eapNrLastReplayMs ? (uint32_t)(now - eapNrLastReplayMs) : 0u;
+  e.windowOpen = eapNrWindowOpen;
+  eapNrRbtHead = (uint8_t)((eapNrRbtHead + 1u) % FEIFAN_EAP_NR_RBT_CAP);
+  if (eapNrRbtCount < FEIFAN_EAP_NR_RBT_CAP) eapNrRbtCount++;
+}
+
+static void eapNrOpenWindow(uint32_t now, uint8_t why, bool freeRearm) {
+  const uint32_t start = now ? now : 1u;
+  eapNrWindowOpen = true;
+  eapNrWindowStartMs = start;
+  eapNrArmedMs = start;
+  eapNrBurst = 0;
+  eapNrArmReason = why;
+  eapNrEndReason = EAP_NR_END_NONE;
+  if (!freeRearm && eapNrRearms < 0xFFu) eapNrRearms++;
+  eapNrLastRearmMs = start;
+  if (!eapNrCycleStartMs) eapNrCycleStartMs = start;
+  P4CAN_SERIAL_PRINTF("[EAP-NR] window open reason=%s free=%d rearms=%u len=%u valid=%d\n",
+                      eapNrArmReasonName(why), freeRearm ? 1 : 0,
+                      (unsigned)eapNrRearms, (unsigned)eapNrFrameLen,
+                      eapNrFrameValid ? 1 : 0);
+}
+
+static void eapNrCloseWindow(uint32_t now, uint8_t why) {
+  if (!eapNrWindowOpen) return;
+  eapNrCycleMs += (uint32_t)(now - eapNrWindowStartMs);
+  eapNrWindowOpen = false;
+  eapNrEndReason = why;
+  P4CAN_SERIAL_PRINTF("[EAP-NR] window close reason=%s burst=%u ok=%lu fail=%lu busy=%lu\n",
+                      eapNrEndReasonName(why), (unsigned)eapNrBurst,
+                      (unsigned long)eapNrReplayOk, (unsigned long)eapNrReplayFail,
+                      (unsigned long)eapNrReplayBusy);
+}
+
+static bool eapNrCanRearm(uint32_t now) {
+  if (eapNrRearms >= FEIFAN_EAP_NR_MAX_REARMS) return false;
+  if (eapNrLastRearmMs && (uint32_t)(now - eapNrLastRearmMs) < FEIFAN_EAP_NR_REARM_MIN_GAP_MS) return false;
+  if (eapNrCycleStartMs && (uint32_t)(now - eapNrCycleStartMs) > FEIFAN_EAP_NR_CYCLE_MAX_MS) return false;
+  return true;
+}
+
+// ── NVS ───────────────────────────────────────────────────────
+static void feifanEapNrLoad() {
+  Preferences p;
+  if (!p.begin(FEIFAN_EAP_NR_NS, true)) return;
+  eapNrEnabled = p.getBool(FEIFAN_EAP_NR_KEY_ON, true);
+  const String hex = p.getString(FEIFAN_EAP_NR_KEY_HEX, "");
+  const uint8_t len = p.getUChar(FEIFAN_EAP_NR_KEY_LEN, 0);
+  p.end();
+
+  auto nib = [](char c) -> int8_t {
+    if (c >= '0' && c <= '9') return (int8_t)(c - '0');
+    if (c >= 'a' && c <= 'f') return (int8_t)(c - 'a' + 10);
+    if (c >= 'A' && c <= 'F') return (int8_t)(c - 'A' + 10);
+    return -1;
+  };
+
+  if (len >= 1 && len <= 8 && hex.length() == (size_t)len * 2u) {
+    bool ok = true;
+    for (uint8_t i = 0; i < len; i++) {
+      const int8_t a = nib(hex[i * 2]), b = nib(hex[i * 2 + 1]);
+      if (a < 0 || b < 0) { ok = false; break; }
+      eapNrFrame[i] = (uint8_t)((a << 4) | b);
+    }
+    if (ok) {
+      for (uint8_t i = len; i < 8; i++) eapNrFrame[i] = 0;
+      eapNrFrameLen = len;
+      eapNrFrameValid = true;
+      eapNrPersisted = true;      // 已从 NVS 读回，本轮不必再写同一条
+      eapNrPersistedLen = len;
+    }
+    return;
+  }
+
+  if (hex.length() == 16) {
+    // 旧版缓存：长度写死 8。Model 3/Y 的 0x331 实际是 6 字节，用它补发就是
+    // 往总线上丢畸形帧（别的分支因此把同类实现撤下）。长度未知 → 本轮不用，
+    // 等车端第一帧 0x331 到达后按真实长度重建并落盘，自愈一次。
+    eapNrCacheLegacy = true;
+    eapNrFrameValid = false;
+    P4CAN_SERIAL_PRINTLN("[EAP-NR] legacy 8-byte cache ignored (unknown DLC) — waiting for first stock 0x331");
+  }
+}
+
+// 每个上电周期最多写一次：0x331 的计数器每帧都变，逐帧落盘会把 flash 写废。
+// 长度变了（旧版缓存 → 真实 DLC）必须重写，所以这里比的是长度而不只是「写过没」。
+static void feifanEapNrPersistFrame() {
+  if (!eapNrFrameValid || eapNrFrameLen == 0) return;
+  if (eapNrPersisted && eapNrPersistedLen == eapNrFrameLen) return;
+  char hex[17] = {};
+  for (uint8_t i = 0; i < eapNrFrameLen && i < 8; i++)
+    snprintf(hex + i * 2, 3, "%02X", eapNrFrame[i]);
+  Preferences p;
+  if (!p.begin(FEIFAN_EAP_NR_NS, false)) return;
+  const size_t n = p.putString(FEIFAN_EAP_NR_KEY_HEX, hex);
+  if (n > 0) {
+    p.putUChar(FEIFAN_EAP_NR_KEY_LEN, eapNrFrameLen);
+    eapNrPersisted = true;
+    eapNrPersistedLen = eapNrFrameLen;
+  }
+  p.end();
+}
+
+// ── 开关写入：落 NVS，重启后仍然是用户选的状态 ────────────────
+// 这是「更多功能」里唯一一个跨上电保持的项 —— 它的全部意义就是
+// 「以后每轮上电都不用人再点一次」，所以必须持久化。
+static bool feifanEapNrSet(bool on, const char *&note) {
+  note = "applied";
+  Preferences p;
+  if (!p.begin(FEIFAN_EAP_NR_NS, false)) {
+    note = "nvs-open-failed";
+    return false;
+  }
+  const size_t n = p.putBool(FEIFAN_EAP_NR_KEY_ON, on);
+  p.end();
+  if (n == 0) {
+    note = "nvs-write-failed";
+    return false;
+  }
+  eapNrEnabled = on;
+  if (on) {
+    // 打开时重新开窗：用户在车上刚点开，应该立刻开始补发，而不是等下一轮上电。
+    // 若本轮已经观察过 0x331（缓存里有 RAM 副本），顺手补一次 NVS，下次上电即可用。
+    if (eapNrFrameValid) feifanEapNrPersistFrame();
+    eapNrWindowOpen = false;
+    eapNrBootArmed = false;
+    eapNrWasAsleep = false;
+    eapNrStockHold = false;
+    eapNrStockMs = 0;
+    eapNrFreeRearmPending = false;
+    eapNrArmedMs = 0;
+    eapNrBurst = 0;
+    eapNrArmReason = EAP_NR_ARM_TOGGLE;
+  } else {
+    eapNrCloseWindow((uint32_t)millis(), EAP_NR_END_DISABLED);
+  }
+  return true;
+}
+
+// ── 车端 0x331 观察：记录「车确实在自己发」，并缓存补丁后的载荷 ──
+// 由 can_runtime.h 的 CAN B 分发表调用（紧跟在 doInjectTlsscRestore 之后）。
+// 注意：开关关着也要缓存（只写 RAM）。否则用户第一次打开时会因为「还没有
+// 缓存帧」而白等一轮上电；关着时缓存不发任何帧，没有副作用。
+static void feifanEapNrObserve331(const twai_message_t &f) {
+  if (f.extd || f.rtr || f.data_length_code < 1) return;
+  const uint32_t now = (uint32_t)millis();
+  // 车端真帧在「中断 >= 6 s」后重新出现 = 车机重启过 / 整车重新上电：
+  // 这是必须重新铺帧的时刻，由 tick() 免费续窗（不占重开预算）。
+  if (eapNrStockMs && (uint32_t)(now - eapNrStockMs) >= FEIFAN_EAP_NR_STOCK_GAP_MS)
+    eapNrFreeRearmPending = true;
+  eapNrStockRx++;
+  eapNrStockMs = now ? now : 1u;
+  // 只缓存我们真正要用的形状：byte0 高 2 位保留、低 6 位强制 SELF_DRIVING。
+  uint8_t patched[8] = {};
+  const uint8_t n = f.data_length_code > 8 ? 8 : f.data_length_code;
+  for (uint8_t i = 0; i < n; i++) patched[i] = f.data[i];
+  patched[0] = (uint8_t)((patched[0] & 0xC0U) | 0x1BU);
+  bool changed = (eapNrFrameLen != n) || !eapNrFrameValid;
+  for (uint8_t i = 0; i < n && !changed; i++)
+    if (eapNrFrame[i] != patched[i]) changed = true;
+  if (changed) {
+    for (uint8_t i = 0; i < n; i++) eapNrFrame[i] = patched[i];
+    for (uint8_t i = n; i < 8; i++) eapNrFrame[i] = 0;   // 清掉旧长度留下的尾巴
+    eapNrFrameLen = n;
+    eapNrFrameValid = true;
+    eapNrCacheLegacy = false;
+    // 只有开关打开时才落 NVS：没用这个功能的车不该为它写 flash。
+    if (eapNrEnabled) feifanEapNrPersistFrame();
+  }
+}
+
+// 发一帧缓存的 0x331。返回 true 表示这一帧真的排进了发送队列。
+static bool eapNrTransmitOne() {
+  if (!eapNrFrameValid || eapNrFrameLen == 0) return false;
+  twai_message_t out = {};
+  out.identifier = 0x331;
+  out.extd = 0;
+  out.rtr = 0;
+  out.data_length_code = eapNrFrameLen;   // 真实 DLC，不是写死的 8
+  for (uint8_t i = 0; i < eapNrFrameLen && i < 8; i++) out.data[i] = eapNrFrame[i];
+
+  const uint32_t epoch = canTxEpochSnapshot();
+  const esp_err_t err = canTxTwaiTransmit(&out, epoch);
+  eapNrLastErr = (int16_t)err;
+  if (err == ESP_ERR_TIMEOUT) {
+    // TX 屏障锁被别的注入短暂占用（爆闪/AP/维护等），本周期让位。
+    // 这不是「帧发不出去」：不推进节流时间戳、不计入 burst，下一个
+    // 周期自然重试。旧版把它当失败上报，页面上就出现「失败 1」。
+    eapNrReplayBusy++;
+    return false;
+  }
+  const uint32_t now = (uint32_t)millis();
+  eapNrLastReplayMs = now ? now : 1u;
+  if (eapNrBurst < 0xFFFFu) eapNrBurst++;
+  if (err == ESP_OK) eapNrReplayOk++;
+  else eapNrReplayFail++;
+  return true;
+}
+
+// 上电抢发：setup() 里 CAN 任务起来之后、Wi-Fi/BLE/Web 启动之前调用。
+// 目的只有一个 —— 抢在车机锁存配置之前把首帧铺到总线上。
+static bool eapNrTransmitOneBootPrime() {
+  if (!eapNrFrameValid || eapNrFrameLen == 0) return false;
+  twai_message_t out = {};
+  out.identifier = 0x331;
+  out.extd = 0;
+  out.rtr = 0;
+  out.data_length_code = eapNrFrameLen;
+  for (uint8_t i = 0; i < eapNrFrameLen && i < 8; i++) out.data[i] = eapNrFrame[i];
+  const esp_err_t err = canTxTwaiTransmitBootPrime(&out);
+  eapNrLastErr = (int16_t)err;
+  if (err == ESP_ERR_TIMEOUT) { eapNrReplayBusy++; return false; }
+  const uint32_t now = (uint32_t)millis();
+  eapNrLastReplayMs = now ? now : 1u;
+  if (eapNrBurst < 0xFFFFu) eapNrBurst++;
+  if (err == ESP_OK) eapNrReplayOk++;
+  else eapNrReplayFail++;
+  return true;
+}
+
+static void feifanEapNrBootPrime() {
+  if (!eapNrEnabled) return;
+  if (!bannedCar || !tlsscRestoreEnabled) return;
+  if (!activeCanBIsChassis() || !twaiReady) return;
+  if (canTxAdministrativeHold || canUsbPassive()) return;
+  if (!eapNrFrameValid || eapNrFrameLen == 0) return;
+
+  // 等总线活起来（最多 80 ms）。向死总线发帧收不到 ACK，会把 TEC 推高，
+  // 反复重试甚至可能把控制器推进 BUS-OFF —— 那样车醒的时候反而更糟。
+  // 只看状态里的待收帧数，不消费帧（RX 任务稍后启动会正常读）。
+  const uint32_t t0 = (uint32_t)millis();
+  bool alive = false;
+  while ((uint32_t)(millis() - t0) < 80u) {
+    twai_status_info_t st = {};
+    if (p4CanHandles[p4CanBusB()] &&
+        twai_get_status_info_v2(p4CanHandles[p4CanBusB()], &st) == ESP_OK &&
+        st.msgs_to_rx > 0) { alive = true; break; }
+    delay(2);
+  }
+  if (!alive) {
+    P4CAN_SERIAL_PRINTLN("[EAP-NR] boot prime skipped: bus not alive within 80 ms");
+    return;
+  }
+
+  const uint32_t now = (uint32_t)millis();
+  if (!eapNrWindowOpen) eapNrOpenWindow(now, EAP_NR_ARM_BOOT, true);
+  eapNrBootArmed = true;
+  for (uint8_t i = 0; i < FEIFAN_EAP_NR_BOOT_PRIME_FRAMES; i++) {
+    if (!eapNrTransmitOneBootPrime()) break;
+    delay(FEIFAN_EAP_NR_BOOT_PRIME_GAP_MS);
+  }
+  P4CAN_SERIAL_PRINTF("[EAP-NR] boot prime done at %lu ms burst=%u len=%u\n",
+                      (unsigned long)(millis() - t0), (unsigned)eapNrBurst,
+                      (unsigned)eapNrFrameLen);
+}
+
+// ── 周期性补发：由 CAN B 任务的 service 段调用 ─────────────────
+static void feifanEapNrTick() {
+  const uint32_t now = (uint32_t)millis();
+  // 冷启动重初始化 / 「无帧 → 被动等待唤醒」会把 CAN 任务整个停掉再重起。
+  // 那段时间本函数不会被调用，总线静默因此看不到；用 tick 间隔把它补上，
+  // 否则车醒过来时不会重新开窗（这正是补发漏掉的那一类）。
+  const bool tickGapLong = eapNrLastTickMs &&
+                           (uint32_t)(now - eapNrLastTickMs) >= FEIFAN_EAP_NR_SLEEP_RESET_MS;
+  eapNrLastTickMs = now ? now : 1u;
+
+  // 总线活性：canRxTotal() 变了就算有报文。用总计数而不是某一条 ID，
+  // 这样 CAN B 上任何一个节点说话都算「总线活着」。
+  const uint32_t rx = canRxTotal();
+  if (rx != eapNrLastRxTotal) {
+    eapNrLastRxTotal = rx;
+    eapNrLastRxChangeMs = now ? now : 1u;
+  }
+  const bool busAlive = eapNrLastRxChangeMs &&
+                        (uint32_t)(now - eapNrLastRxChangeMs) < FEIFAN_EAP_NR_BUS_ALIVE_MS;
+  const bool busAsleep = eapNrLastRxChangeMs &&
+                         (uint32_t)(now - eapNrLastRxChangeMs) >= FEIFAN_EAP_NR_SLEEP_RESET_MS;
+
+  // 睡着（总线静默 >=60 s）或本任务被停过很久：关窗 + 复位本轮预算，并标记
+  // 「下次总线活起来时重新开窗」。绝不向休眠总线补发。放在闸门之前，这样即使
+  // 此刻 twaiReady 还没恢复，预算也已经复位，不会把睡醒当成同一轮。
+  if (busAsleep || tickGapLong) {
+    if (eapNrWindowOpen) eapNrCloseWindow(now, EAP_NR_END_SLEEP);
+    eapNrRearms = 0;
+    eapNrCycleStartMs = 0;
+    eapNrCycleMs = 0;
+    eapNrStockHold = false;
+    eapNrFreeRearmPending = false;
+    eapNrWasAsleep = true;
+    return;
+  }
+
+  if (!eapNrEnabled || !bannedCar || !tlsscRestoreEnabled) {
+    if (eapNrWindowOpen) eapNrCloseWindow(now, EAP_NR_END_DISABLED);
+    return;
+  }
+  if (!activeCanBIsChassis() || !twaiReady) return;
+  if (canTxAdministrativeHold || canUsbPassive()) return;
+
+  const bool stockTalking = eapNrStockMs &&
+                            (uint32_t)(now - eapNrStockMs) < FEIFAN_EAP_NR_STOCK_GAP_MS;
+  if (stockTalking) {
+    // 让位（不关窗）：读改重发那条路已经覆盖，不要和真帧抢总线。
+    if (!eapNrStockHold) eapNrStockHold = true;
+    eapNrStockYield++;
+    if (eapNrFreeRearmPending) {
+      eapNrFreeRearmPending = false;
+      // 车端真帧中断后重新出现 = 车机重启过 → 免费续一张窗口，不占重开预算。
+      if (!eapNrWindowOpen && busAlive) eapNrOpenWindow(now, EAP_NR_ARM_STOCK_GAP, true);
+    }
+    return;
+  }
+
+  if (eapNrStockHold) {
+    // 0x331 静默 >= 6 s：判定车机重启过 → 记一条事件，然后恢复补发。
+    eapNrStockHold = false;
+    eapNrRecordRbt(now);
+    if (!eapNrWindowOpen && busAlive && eapNrCanRearm(now))
+      eapNrOpenWindow(now, EAP_NR_ARM_REARM, false);
+  }
+
+  if (!eapNrWindowOpen) {
+    if (!busAlive) return;   // 总线没报文：不向死总线补发
+    if (!eapNrBootArmed) {
+      eapNrBootArmed = true;
+      eapNrOpenWindow(now, EAP_NR_ARM_BOOT, true);
+    } else if (eapNrWasAsleep) {
+      eapNrWasAsleep = false;
+      eapNrOpenWindow(now, EAP_NR_ARM_WAKE, true);
+    } else {
+      return;
+    }
+  }
+
+  const uint32_t elapsed = (uint32_t)(now - eapNrWindowStartMs);
+  if (elapsed > FEIFAN_EAP_NR_WINDOW_MS) { eapNrCloseWindow(now, EAP_NR_END_TIMEOUT); return; }
+  if (eapNrCycleStartMs && (uint32_t)(now - eapNrCycleStartMs) > FEIFAN_EAP_NR_CYCLE_MAX_MS) {
+    eapNrCloseWindow(now, EAP_NR_END_TIMEOUT);
+    return;
+  }
+  if (eapNrBurst >= FEIFAN_EAP_NR_MAX_FRAMES) { eapNrCloseWindow(now, EAP_NR_END_FRAMES); return; }
+  if (!eapNrFrameValid || eapNrFrameLen == 0) { eapNrReplaySkip++; return; }
+
+  const uint32_t period = elapsed < FEIFAN_EAP_NR_FAST_MS ? FEIFAN_EAP_NR_FAST_PERIOD_MS
+                                                          : FEIFAN_EAP_NR_PERIOD_MS;
+  if (eapNrLastReplayMs && (uint32_t)(now - eapNrLastReplayMs) < period) return;
+
+  eapNrTransmitOne();
+}
+
+static String feifanEapNrConfigJson() {
+  const uint32_t now = (uint32_t)millis();
+  String j = "{";
+  j += "\"enabled\":"; j += eapNrEnabled ? "true" : "false";
+  j += ",\"prereq\":";  // 页面据此提示「还要开哪两个开关」
+  j += (bannedCar && tlsscRestoreEnabled) ? "true" : "false";
+  j += ",\"banned\":"; j += bannedCar ? "true" : "false";
+  j += ",\"restore\":"; j += tlsscRestoreEnabled ? "true" : "false";
+  j += ",\"cacheValid\":"; j += eapNrFrameValid ? "true" : "false";
+  j += ",\"cacheLen\":"; j += String((unsigned)eapNrFrameLen);
+  j += ",\"cacheLegacy\":"; j += eapNrCacheLegacy ? "true" : "false";
+  j += ",\"cacheHex\":\"";
+  if (eapNrFrameValid) {
+    for (uint8_t i = 0; i < eapNrFrameLen; i++) {
+      char b[3];
+      snprintf(b, sizeof(b), "%02X", eapNrFrame[i]);
+      j += b;
+    }
+  }
+  j += "\",\"stockRx\":"; j += String((unsigned long)eapNrStockRx);
+  j += ",\"stockMs\":"; j += String((unsigned long)eapNrStockMs);
+  j += ",\"replayOk\":"; j += String((unsigned long)eapNrReplayOk);
+  j += ",\"replayFail\":"; j += String((unsigned long)eapNrReplayFail);
+  j += ",\"replayBusy\":"; j += String((unsigned long)eapNrReplayBusy);
+  j += ",\"replaySkip\":"; j += String((unsigned long)eapNrReplaySkip);
+  j += ",\"burst\":"; j += String((unsigned)eapNrBurst);
+  j += ",\"lastMs\":"; j += String((unsigned long)eapNrLastReplayMs);
+  j += ",\"lastErr\":"; j += String((int)eapNrLastErr);
+  j += ",\"lastErrName\":\"";
+  // 0x107 = ESP_ERR_TIMEOUT（锁忙，已单列 busy）；0x103 = INVALID_STATE；
+  // 0x10B = ESP_FAIL。页面直接显示名字，不再只给一个截断的数字。
+  switch ((uint16_t)eapNrLastErr) {
+    case 0: j += "OK"; break;
+    case 0x107: j += "TX-busy"; break;
+    case 0x103: j += "gate-closed"; break;
+    case 0x10B: j += "send-failed"; break;
+    default: j += "other"; break;
+  }
+  j += "\",\"epoch\":\""; j += canTxEpochSnapshot() ? "live" : "boot";
+  // ── nr3 诊断 ──────────────────────────────────────────────
+  j += "\",\"windowOpen\":"; j += eapNrWindowOpen ? "true" : "false";
+  j += ",\"windowMs\":"; j += String((unsigned long)(eapNrWindowOpen
+        ? (uint32_t)(now - eapNrWindowStartMs) : 0u));
+  j += ",\"windowMaxMs\":"; j += String((unsigned long)FEIFAN_EAP_NR_WINDOW_MS);
+  j += ",\"rearms\":"; j += String((unsigned)eapNrRearms);
+  j += ",\"maxRearms\":"; j += String((unsigned)FEIFAN_EAP_NR_MAX_REARMS);
+  j += ",\"cycleMs\":"; j += String((unsigned long)eapNrCycleMs);
+  j += ",\"stockHold\":"; j += eapNrStockHold ? "true" : "false";
+  j += ",\"stockYield\":"; j += String((unsigned long)eapNrStockYield);
+  j += ",\"armReason\":\""; j += eapNrArmReasonName(eapNrArmReason); j += "\"";
+  j += ",\"endReason\":\""; j += eapNrEndReasonName(eapNrEndReason); j += "\"";
+  j += ",\"busAlive\":"; j += (eapNrLastRxChangeMs &&
+        (uint32_t)(now - eapNrLastRxChangeMs) < FEIFAN_EAP_NR_BUS_ALIVE_MS) ? "true" : "false";
+  j += ",\"events\":[";
+  for (uint8_t i = 0; i < eapNrRbtCount; i++) {
+    // 新的在前
+    const uint8_t idx = (uint8_t)((eapNrRbtHead + FEIFAN_EAP_NR_RBT_CAP - 1u - i) % FEIFAN_EAP_NR_RBT_CAP);
+    const EapNrRbtEvent &e = eapNrRbt[idx];
+    if (i) j += ',';
+    j += "{\"at\":"; j += String((unsigned long)e.atMs);
+    j += ",\"silence\":"; j += String((unsigned long)e.silenceMs);
+    j += ",\"burst\":"; j += String((unsigned)e.burst);
+    j += ",\"ok\":"; j += String((unsigned long)e.replayOk);
+    j += ",\"lastAge\":"; j += String((unsigned long)e.lastReplayAgeMs);
+    j += ",\"open\":"; j += e.windowOpen ? "true" : "false";
+    j += "}";
+  }
+  j += "]}";
+  return j;
+}

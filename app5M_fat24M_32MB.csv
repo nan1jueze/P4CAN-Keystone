@@ -1,0 +1,16 @@
+# Name,   Type, SubType, Offset,   Size,     Flags
+# 32 MB flash. Two 5 MB OTA slots (the fork's own "app5M" intent) plus the rest
+# as a FAT data partition. The fork's FQBN names a scheme
+# (app5M_fat24M_32MB) that neither the 3.3.12 nor the 3.3.13 core ships, and
+# 5+5+24 MB does not fit 32 MB anyway; nothing in the firmware reads the data
+# partition (no ffat/FATFS reference), so the exact size of it is not critical.
+#   app0  0x010000 .. 0x510000
+#   app1  0x510000 .. 0xA10000
+#   ffat  0xA10000 .. 0x1FF0000
+#   coredump 0x1FF0000 .. 0x2000000  (32 MB exactly)
+nvs,      data, nvs,     0x9000,   0x5000,
+otadata,  data, ota,     0xe000,   0x2000,
+app0,     app,  ota_0,   0x10000,  0x500000,
+app1,     app,  ota_1,   0x510000, 0x500000,
+ffat,     data, fat,     0xa10000, 0x15E0000,
+coredump, data, coredump,0x1ff0000,0x10000,
