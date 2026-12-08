@@ -83,6 +83,13 @@ a{color:var(--blue)}
 .globaltop{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;
 padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:color-mix(in srgb,var(--bg) 82%,transparent);
 -webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px)}
+.brTimelineBox{margin-top:10px;background:var(--fill);border-radius:10px;padding:0 12px}
+.brTimelineBox summary{list-style:none;cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--ink2)}
+.brTimelineBox summary::-webkit-details-marker{display:none}
+.brTimelineBox summary::after{content:"›";color:var(--ink3);transition:transform .2s}
+.brTimelineBox[open] summary::after{transform:rotate(90deg)}
+.brTimelineCount{color:var(--ink3);font-variant-numeric:tabular-nums}
+.brTimelineBox .rv{padding:0 0 12px;font-size:11px;line-height:1.7;white-space:pre-wrap;word-break:break-all;color:var(--ink2);font-variant-numeric:tabular-nums}
 .globaltop .logo{font-size:13px;font-weight:600;letter-spacing:.02em;color:var(--ink2)}
 .globaltop .live{font-size:13px;font-weight:500;color:var(--ink2);display:flex;align-items:center;gap:6px}
 .globaltop .live::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--green)}
@@ -1100,7 +1107,7 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 <div class="r"><span class="rk2">首次补发成功</span><span id="brReplayOk">—</span></div>
 <div class="r"><span class="rk2">补发窗口 开 / 合</span><span id="brWindows">—</span></div>
 <div class="r"><span class="rk2">疑似车机重启</span><span id="brRbt">—</span></div>
-<div class="rv" id="brTimeline" style="margin-top:8px;font-size:11px;line-height:1.55;white-space:pre-wrap;word-break:break-all">—</div>
+<details class="brTimelineBox"><summary>启动时间线 <span class="brTimelineCount" id="brTimelineCount">—</span></summary><div class="rv" id="brTimeline">—</div></details>
 <div class="softNote">只读观测，不发任何帧。用来判断「上车那几秒」到底是我们补发晚了，还是车机自己在重启。</div>
 </div></section>
 <div class="detailSectionLabel">电池</div>
@@ -1952,7 +1959,8 @@ async function fetchBootRecorder(){
     $('brWindows').textContent=(d.windowOpens||0)+' / '+(d.windowCloses||0);
     $('brRbt').textContent=String(d.mcuReboots||0)+' 次';
     const tl=(d.timeline||[]).slice().reverse();
-    $('brTimeline').textContent=tl.length?tl.map(e=>fmtMs(e.ms)+'  '+e.k+(e.a?' · 总线'+e.a:'')).join('\n'):'—';
+    $('brTimeline').textContent=tl.length?tl.map(e=>fmtMs(e.ms).padStart(7)+'  '+e.k+(e.a?' · 总线'+e.a:'')).join('\n'):'—';
+    if($('brTimelineCount'))$('brTimelineCount').textContent=tl.length?tl.length+' 个事件':'无';
   }catch(e){}
 }
 async function fetchSys(prefetched=null){try{
