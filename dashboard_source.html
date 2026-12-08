@@ -483,20 +483,6 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 .profileModel{font-size:17px;font-weight:600;display:block}
 .profileVersion{font-size:12px;color:var(--ink2)}
 .profileChangeInline{color:var(--blue);font-size:15px;font-weight:600;padding:8px;flex:0 0 auto}
-.laneModeRow{align-items:center}
-.laneModeRow>div:first-child{flex:1;min-width:0}
-/* A plain value-with-chevron on the right, like an iOS settings row: the
-   base select rule is width:100% with a filled background, which inside a
-   row reads as a big blocky field. */
-/* Same shape as the .chev every other row ends with: a thin light-grey
-   angle, not the solid dropdown triangle the generic .selectArrow draws. */
-.laneModeRow .labSelect{flex:0 0 auto;width:auto;min-width:0;max-width:56%;
-  min-height:28px;padding:0 15px 0 4px;margin:0;
-  background-color:transparent;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='12' viewBox='0 0 7 12'%3E%3Cpath d='M1 1l5 5-5 5' stroke='%23c7c7cc' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-repeat:no-repeat;background-position:right center;background-size:7px 12px;
-  -webkit-appearance:none;appearance:none;
-  font-size:15px;font-weight:400;color:var(--ink2);text-align:right}
 .resetScopeRow{padding:14px 16px 12px}
 .resetScopeLabel{font-size:13px;font-weight:600;color:var(--ink2)}
 .resetScopeRow .seg{margin:10px 0 8px}
@@ -588,7 +574,7 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 <section class="card homeFeatureCard"><div style="display:flex;gap:14px;align-items:flex-start"><div class="homeInjectionCopy"><div class="homeFeatureK">R79 实时状态</div><div class="homeFeatureV" id="homeR79State">等待 CAN 数据</div><div class="homeFeatureReason" id="homeR79Reason">—</div><div class="homeFeatureLast">上次发送 <span id="homeR79Last">—</span></div></div><div class="homeInjectionStats"><div><div class="homeMetaK">发送成功</div><div class="homeMetaV" id="homeR79TxOk">0</div></div><div><div class="homeMetaK">发送失败</div><div class="homeMetaV" id="homeR79TxFail">0</div></div></div></div></section>
 <div class="sectionhead"><div class="sectiontitle">变道</div><div class="sectionnote">自动转向灯与免确认变道互斥</div></div>
 <section class="card" id="laneModeCard">
-<div class="listrow laneModeRow"><div><div class="listkey">变道辅助</div><div class="listdesc" id="laneModeDesc">免确认变道时车辆会自己打转向灯，与「自动转向灯」不能同时开。</div></div><select aria-label="变道辅助方式" class="selectArrow labSelect" id="laneModeSel"><option value="stock">原厂</option><option value="blink">自动转向灯</option><option value="ulc">免确认变道</option></select></div>
+<div class="labControlRow"><div><div class="labControlTitle">变道辅助</div><div class="labControlSub" id="laneModeDesc">免确认变道时车辆会自己打转向灯，与「自动转向灯」不能同时开。</div></div><select aria-label="变道辅助方式" class="selectArrow labSelect" id="laneModeSel"><option value="stock">原厂</option><option value="blink">自动转向灯</option><option value="ulc">免确认变道</option></select></div>
 <div class="listrow clickable" data-panel="panelBlink" id="blinkSettingsRow"><div><div class="listkey">转向灯设置</div><div class="listdesc" id="setBlinkDesc">NOA 变道时自动打转向灯。</div></div><span class="chev">›</span></div>
 <div class="listrow clickable" data-panel="panelUlc"><div><div class="listkey">变道参数</div><div class="listdesc" id="setAlcDesc">开启免确认变道时，自动转向灯功能不会启用。</div></div><span class="chev">›</span></div>
 </section>
