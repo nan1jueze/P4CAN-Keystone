@@ -50,9 +50,29 @@ static void send_reply(WebServer &http, CaptiveReply reply) {
     case CAPTIVE_REPLY_APPLE_SUCCESS:
         http.send(200, "text/html", CAPTIVE_APPLE_SUCCESS_BODY);
         break;
-    case CAPTIVE_REPLY_NOT_FOUND:
-        http.send(404, "text/plain", "Not found");
+    case CAPTIVE_REPLY_NOT_FOUND: {
+      // A bare 404 here is hostile in one specific window: the owner joins the
+      // AP during boot, before the AP/web are up, and the OS captive sheet
+      // then shows "Not found" and stays there. That state is transient by
+      // definition, so the reply self-heals — a tiny page that refreshes into
+      // the dashboard a few seconds later. A genuinely missing path while the
+      // portal IS up keeps the plain 404 (the dashboard is one tap away).
+      if ((WiFi.getMode() & WIFI_MODE_AP) == 0) {
+        http.send(200, "text/html",
+                  "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
+                  "<meta http-equiv=\"refresh\" content=\"3\">"
+                  "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+                  "<title>P4CAN-Ultra</title></head>"
+                  "<body style=\"font-family:-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif;"
+                  "background:#f2f2f7;color:#1c1c1e;display:flex;align-items:center;"
+                  "justify-content:center;height:100vh;margin:0\">"
+                  "<p style=\"font-size:17px\">\u542f\u52a8\u4e2d\uff0c\u51e0\u79d2\u540e\u81ea\u52a8\u8fdb\u5165\u63a7\u5236\u9875\u2026</p>"
+                  "</body></html>");
         break;
+      }
+      http.send(404, "text/plain", "Not found");
+      break;
+    }
     case CAPTIVE_REPLY_DASHBOARD_LINK: {
         // A plain link and nothing a client follows on its own (no Location,
         // refresh or script): a person gets to the dashboard, background
