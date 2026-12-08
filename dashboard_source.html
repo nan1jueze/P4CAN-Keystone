@@ -2864,6 +2864,11 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
   /* openPanel 在另一个 script 块，跨块只能走 window —— 与 fetchWifi 同一做法 */
   window.fetchLighting=fetchLighting;
   window.lightingPoll=lightingPoll;
+  // The四个控件 are wired from the top-level script block, which runs before
+  // this IIFE and cannot see updateLighting inside it: every change threw a
+  // ReferenceError and the setting was never posted, so the page looked like
+  // it reverted after a refresh. Export it the same way fetchLighting is.
+  window.updateLighting=updateLighting;
   /* 就绪后拉一次：保证进面板前控件已解除 disabled（轮询只在面板打开时跑） */
   if(document.getElementById('lightingAp'))fetchLighting().catch(function(){});
 
