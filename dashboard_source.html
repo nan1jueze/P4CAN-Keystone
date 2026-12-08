@@ -158,6 +158,17 @@ background:var(--fill);font-size:16px;font-weight:500;color:var(--ink)}
 .selectArrow,.labSelect{appearance:none;-webkit-appearance:none;position:relative;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='7' viewBox='0 0 10 7'%3E%3Cpath d='M1 1h8L5 6z' fill='%238e8e93'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:9px 6px}
 select.selectArrow{padding-right:30px}
 select.selectArrow:not([disabled]){-webkit-appearance:none;appearance:none}
+/* The custom select sheet (JS builds .selectChoice rows + a ✓ mark per row).
+   The redesign dropped these styles, so every choice showed its ✓ — two
+   options both looked selected. The mark is visible only on the selected
+   row, which the sheet marks with aria-selected. */
+.selectChoice{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  width:100%;min-height:48px;padding:12px 16px;background:var(--card);
+  border:1px solid var(--sep);border-radius:12px;font-size:16px;color:var(--ink);
+  text-align:left;cursor:pointer}
+.selectChoice[aria-selected="true"]{border-color:var(--blue);color:var(--blue);font-weight:600}
+.selectChoiceMark{opacity:0;flex:0 0 auto;font-weight:700}
+.selectChoice[aria-selected="true"] .selectChoiceMark{opacity:1;color:var(--blue)}
 .hero{margin:6px 0 16px}
 .modeRow{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500;color:var(--ink2)}
 .apStateDot{width:8px;height:8px;border-radius:50%;background:var(--ink3)}
