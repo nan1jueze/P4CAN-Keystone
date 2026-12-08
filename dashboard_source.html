@@ -430,10 +430,12 @@ body.setup-active>.app,body.setup-active>.panel,body.setup-active>#bottomNav{vis
 body.setup-active>#selectSheetBack{z-index:101}
 body.setup-active>#selectSheet{z-index:102}
 body.setup-active>.warningModal,body.setup-active>.rebootScreen{z-index:110}
-.topologyStep{background:var(--card);border-radius:14px;padding:14px 16px;margin-top:18px}
+.topologyStep{display:none;background:var(--card);border-radius:14px;padding:14px 16px;margin-top:18px}
+.topologyStep.show{display:block}
 .stepTitle{font-size:15px;font-weight:600}
 .stepSub{font-size:13px;color:var(--ink2);margin-top:6px;line-height:1.7}
-.highlandTurnStep{background:var(--card);border-radius:14px;padding:14px 16px;margin-top:14px}
+.highlandTurnStep{display:none;background:var(--card);border-radius:14px;padding:14px 16px;margin-top:14px}
+.highlandTurnStep.show{display:block}
 .turnChoices{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
 .turnChoice{background:var(--fill);border-radius:12px;padding:12px;min-height:64px;text-align:left}
 .turnChoice[aria-pressed="true"]{outline:2px solid var(--blue);color:var(--blue)}
