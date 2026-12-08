@@ -490,8 +490,6 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 .profileModel{font-size:17px;font-weight:600;display:block}
 .profileVersion{font-size:12px;color:var(--ink2)}
 .profileChangeInline{color:var(--blue);font-size:15px;font-weight:600;padding:8px;flex:0 0 auto}
-.resetKeepRow{transition:opacity .2s}
-.resetKeepRow.isDisabled{opacity:.45}
 .resetApplyBtn{display:block;width:calc(100% - 32px);margin:8px 16px 0;min-height:48px;border-radius:12px;background:rgba(255,59,48,.12);color:var(--red);font-size:17px;font-weight:600}
 .resetApplyBtn:active{background:rgba(255,59,48,.2)}
 .resetApplyNote{text-align:center;font-size:12px;color:var(--ink3);padding:8px 16px 14px}
@@ -674,8 +672,7 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 <div class="softNote">研究用记录器（CAN 研究记录、驾驶员监控抓包）在「实验室」里。</div>
 <div class="sectionhead"><div class="sectiontitle">重置</div><div class="sectionnote">红色为破坏性操作</div></div>
 <section class="card">
-<div class="labControlRow"><div><div class="labControlTitle">重置范围</div><div class="labControlSub" id="resetScopeDesc">功能开关恢复默认；车型、Wi-Fi 与 S3XY 全部保留。</div></div><select aria-label="重置范围" class="selectArrow labSelect" id="resetScope"><option value="settings">仅功能设置</option><option value="config">含车辆与 Wi-Fi</option></select></div>
-<div class="listrow resetKeepRow" id="resetKeepRow"><div><div class="listkey">保留 S3XY 数据</div><div class="listdesc" id="resetKeepS3xyDesc">保留已配对按键、映射与 BLE 绑定</div></div><label class="toggle"><input aria-label="保留 S3XY 数据" id="resetKeepS3xy" type="checkbox" checked/><span class="track"></span></label></div>
+<div class="labControlRow"><div><div class="labControlTitle">重置范围</div><div class="labControlSub" id="resetScopeDesc">功能开关恢复默认；车型、Wi-Fi 与 S3XY 全部保留。</div></div><select aria-label="重置范围" class="selectArrow labSelect" id="resetScope"><option value="settings">仅功能设置</option><option value="config">重置配置</option><option value="factory">恢复出厂</option></select></div>
 <button class="resetApplyBtn" id="resetApplyBtn" type="button">重置并重启</button>
 <div class="resetApplyNote">操作不可撤销 · 设备会自动重启</div>
 </section>
@@ -2433,12 +2430,26 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
   q('restoreConfirmCheck').onchange=e=>q('confirmRestoreEnable').disabled=!e.target.checked;q('cancelRestoreEnable').onclick=()=>{closeModal('restoreWarningModal');refreshFeatures()};q('confirmRestoreEnable').onclick=async()=>{if(!q('restoreConfirmCheck').checked)return;try{const r=await post('/api/features/tlssc-restore?enabled=1');applyFeatures(await r.json());closeModal('restoreWarningModal')}catch(e){;refreshFeatures()}};
 
   let resetScope='settings';
+  // One entry per scope: what it clears, what it keeps, and how to talk about
+  // it in the confirmation sheet. The keep-S3XY toggle is gone — that decision
+  // is now the difference between 重置配置 and 恢复出厂.
+  const RESET_PLANS={
+    settings:{url:'/api/system/reset-settings',title:'正在重置功能设置',
+      sub:'保留车型配置、Wi-Fi 设置与 S3XY 蓝牙数据。',
+      summary:'将清除：功能开关与实验室设置。\n将保留：车型配置、Wi-Fi 设置、S3XY 配对与映射。',
+      desc:'功能开关恢复默认；车型、Wi-Fi 与 S3XY 全部保留。'},
+    config:{url:'/api/system/reset-nvs-keep-ble',title:'正在重置配置',
+      sub:'清除车型配置、Wi-Fi 与功能设置，保留 S3XY 数据。\n请重新连接默认的 P4CAN-Ultra Wi-Fi 并重新选择车型。',
+      summary:'将清除：车型配置、Wi-Fi 设置、功能开关、诊断记录。\n将保留：S3XY 设备表、映射与 BLE 绑定。',
+      desc:'清除功能、车辆配置与 Wi-Fi，保留 S3XY 配对。重启后需重新选车型并重连 Wi-Fi。'},
+    factory:{url:'/api/system/factory-reset',title:'正在恢复出厂设置',
+      sub:'擦除全部 NVS（含 Wi-Fi 凭据与 S3XY 数据），然后返回车型设置模式。',
+      summary:'将清除：全部设置、Wi-Fi 凭据、S3XY 配对与映射。\n设备将返回首次启动的车型设置状态。',
+      desc:'清除全部内容，含 Wi-Fi 凭据与 S3XY 配对。设备返回首次启动状态。'}
+  };
+  function resetPlan(){return RESET_PLANS[resetScope]||RESET_PLANS.settings}
   q('resetApplyBtn').onclick=()=>{
-    const scope=resetScope,keepS3xy=q('resetKeepS3xy').checked;
-    let plan;
-    if(scope==='settings') plan={url:'/api/system/reset-settings',title:'正在重置功能设置',sub:'保留车型配置、Wi-Fi 设置与 S3XY 蓝牙数据。',summary:'功能开关将恢复默认。\n车型配置、Wi-Fi 设置和 S3XY 数据都会保留。'};
-    else if(keepS3xy) plan={url:'/api/system/reset-nvs-keep-ble',title:'正在重置配置',sub:'清除车型配置、Wi-Fi 与功能设置，保留 S3XY 设备表、映射与 BLE 绑定。\n请重新连接默认的 P4CAN-Ultra Wi-Fi 并重新选择车型。',summary:'将清除：车型配置、Wi-Fi 设置、功能开关、诊断记录。\n将保留：S3XY 设备表、映射、BLE 绑定。'};
-    else plan={url:'/api/system/factory-reset',title:'正在恢复出厂设置',sub:'擦除全部 NVS（含 Wi-Fi 凭据与 S3XY 数据），然后返回车型设置模式。',summary:'将清除：所有设置、Wi-Fi 凭据、S3XY 设备与配对信息。\n设备将返回首次启动的车型设置模式。'};
+    const plan=resetPlan();
     q('resetApplySummary').textContent=plan.summary;
     openModal('resetApplyWarningModal');
     q('cancelResetApply').onclick=()=>closeModal('resetApplyWarningModal');
@@ -2449,18 +2460,8 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
       catch(e){q('profileRebootScreen').classList.remove('show');otaUiPhase='idle';}
     };
   };
-  function resetScopeSync(){
-    const settingsOnly=resetScope==='settings';
-    q('resetKeepS3xy').disabled=settingsOnly;
-    q('resetKeepRow').classList.toggle('isDisabled',settingsOnly);
-    q('resetScopeDesc').textContent=settingsOnly
-      ?'功能开关恢复默认；车型、Wi-Fi 与 S3XY 全部保留。'
-      :'清除功能、车辆配置与 Wi-Fi；重启后需重新选择车型并重连 Wi-Fi。';
-    q('resetKeepS3xyDesc').textContent=settingsOnly
-      ?'此范围下 S3XY 数据始终保留'
-      :'保留已配对按键、映射与 BLE 绑定';
-  }
-  q('resetScope').onchange=function(){resetScope=q('resetScope').value;resetScopeSync();};
+  function resetScopeSync(){q('resetScopeDesc').textContent=resetPlan().desc}
+  q('resetScope').onchange=function(){resetScope=q('resetScope').value;resetScopeSync()};
   resetScopeSync();
   q('migrationContinueBtn').onclick=()=>closeModal('migrationNoticeModal');
 
