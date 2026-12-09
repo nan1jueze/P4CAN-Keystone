@@ -8,6 +8,7 @@ block is the new user-visible surface and is exercised for real.
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import json
+from browser import launch as _launch
 
 root = Path(__file__).resolve().parents[1]
 html = (root / 'dashboard_source.html').read_text(encoding='utf8')
@@ -46,9 +47,7 @@ bootrec = {'current': {
 }, 'last': None}
 
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(
-        executable_path='/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
-        headless=True)
+    browser = _launch(pw, headless=True)
     page = browser.new_page(viewport={'width': 430, 'height': 1200}, device_scale_factor=1)
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
@@ -83,6 +82,8 @@ with sync_playwright() as pw:
     assert '195 ms' in page.locator('#brReplayOk').inner_text()
     assert page.locator('#brWindows').inner_text() == '1 / 1'
     assert page.locator('#brRbt').inner_text() == '1 次'
+    page.evaluate("()=>document.querySelectorAll('details.brTimelineBox').forEach(d=>d.open=true)")
+    page.wait_for_timeout(150)
     tl = page.locator('#brTimeline').inner_text()
     assert 'mcu-reboot-suspect' in tl and 'window-close' in tl, tl
 

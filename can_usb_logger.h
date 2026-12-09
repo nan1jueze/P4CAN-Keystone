@@ -60,6 +60,6 @@ static void canUsbTask(void *);
 
 static void canUsbStartTask() {
   if (!canUsbTaskHandle)
-    xTaskCreatePinnedToCore(canUsbTask, "usbCAN", 4096, nullptr, 1,
+    xTaskCreatePinnedToCore(canUsbTask, "usbCAN", 8192, nullptr, 1,
                             &canUsbTaskHandle, 0);
 }

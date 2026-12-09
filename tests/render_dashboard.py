@@ -1,6 +1,7 @@
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import json
+from browser import launch as _launch
 root=Path(__file__).resolve().parents[1]
 html=(root/'dashboard_source.html').read_text(encoding='utf8')
 profile={'ok':True,'setupMode':False,'nvsError':False,'profile':3,'topology':2,'turn':1,'canA':'BODY','canB':'CHASSIS','canBusCount':3,'nagSupported':True,'nagTorqueSupported':True,'nagTsl9Supported':True,'advancedEapSupported':True,'euUnlockSupported':True,'pedalMapSupported':True}
@@ -10,7 +11,7 @@ for n in range(1,4):
 snapshot={'nag':{'torque':0,'apActive':False},'blink':{'dasStateValid':True,'dasState':0},'summon':{},'cantraffic':traffic,'r79':{},'s3xy':{'bluetoothEnabled':False},'lab3f8':{}}
 diag={}
 with sync_playwright() as pw:
- browser=pw.chromium.launch(executable_path='/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',headless=True)
+ browser=_launch(pw, headless=True)
  page=browser.new_page(viewport={'width':430,'height':1000},device_scale_factor=1)
  errors=[];page.on('pageerror',lambda e: errors.append(str(e)))
  def route(req):

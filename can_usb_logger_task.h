@@ -28,6 +28,22 @@ static size_t canUsbFormatControllers(char *line, size_t capacity, uint32_t sess
     return false;
   }
 
+// 大块内容分片写：一次 printf %s 几 KB 会把 usbCAN 任务的栈撑爆
+// （v3.41.6 实测：DUMP BOOTREC 直接把板子打到 PANIC 重启）。
+static void canUsbPrintChunked(const char *prefix, const String &body) {
+  Serial.print(prefix);
+  const size_t chunk = 192;
+  for (size_t off = 0; off < body.length(); off += chunk) {
+    const size_t n = (body.length() - off) < chunk ? (body.length() - off) : chunk;
+    Serial.write((const uint8_t *)body.c_str() + off, n);
+    delay(2);   // 让 UART 发送缓冲喘口气
+  }
+}
+
+static void canUsbPrintChunked(const char *text) {
+  Serial.print(text);
+}
+
 static void canUsbTask(void *) {
   char command[64] = {}, line[400] = {}, initialControllers[160] = {};
   size_t commandLength = 0, length = 0, offset = 0;
@@ -185,16 +201,16 @@ static void canUsbTask(void *) {
         // 硬件与系统状态：和 GET /api/system/hwinfo 同一份数据，
         // 方便没有网口/没连 AP 时从串口核对（只读）。
         String j = systemHwInfoJson();
-        Serial.printf("[DUMP] system/hwinfo %u bytes:\n%s\n[DUMP] end\n",
-                      (unsigned)j.length(), j.c_str());
+        canUsbPrintChunked("[DUMP] system/hwinfo ", j);
+        canUsbPrintChunked("\n[DUMP] end\n");
         length = (size_t)snprintf(line, sizeof(line), "@DUMP,hwinfo=%u\n", (unsigned)j.length());      } else if (strcmp(command, "DUMP PROFILE") == 0) {
         // Print exactly what GET /api/profile/status sends, so the body can be
         // validated without a phone on the AP. The dashboard's boot() throws
         // when this will not parse or setupMode is not a boolean, and then
         // never starts polling.
         String j = vehicleProfileStatusJson();
-        Serial.printf("[DUMP] profile/status %u bytes:\n%s\n[DUMP] end\n",
-                      (unsigned)j.length(), j.c_str());
+        canUsbPrintChunked("[DUMP] profile/status ", j);
+        canUsbPrintChunked("\n[DUMP] end\n");
         length = (size_t)snprintf(line, sizeof(line), "@DUMP,profile=%u\n",
                                   (unsigned)j.length());
       } else if (strcmp(command, "DUMP BOOTREC") == 0) {
@@ -205,15 +221,16 @@ static void canUsbTask(void *) {
         j += ",\"last\":";
         j += bootRecorderLastJson();
         j += "}";
-        Serial.printf("[DUMP] system/bootrecorder %u bytes:\n%s\n[DUMP] end\n",
-                      (unsigned)j.length(), j.c_str());
+        // 大块内容必须分片写：一次 printf %s 几 KB 会把本任务的栈撑爆。
+        canUsbPrintChunked("[DUMP] system/bootrecorder ", j);
+        canUsbPrintChunked("\n[DUMP] end\n");
         length = (size_t)snprintf(line, sizeof(line), "@DUMP,bootrec=%u\n",
                                   (unsigned)j.length());
       } else if (strcmp(command, "DUMP BATT") == 0) {
         // 电池：只读，和 GET /api/battery/stats 同一份数据。
         String j = batteryStatsToJson();
-        Serial.printf("[DUMP] battery/stats %u bytes:\n%s\n[DUMP] end\n",
-                      (unsigned)j.length(), j.c_str());
+        canUsbPrintChunked("[DUMP] battery/stats ", j);
+        canUsbPrintChunked("\n[DUMP] end\n");
         length = (size_t)snprintf(line, sizeof(line), "@DUMP,batt=%u\n",
                                   (unsigned)j.length());
       } else if (strncmp(command, "PROFILE ", 8) == 0) {

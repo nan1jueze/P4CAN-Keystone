@@ -146,6 +146,10 @@ static void p4CanPublishStatus(uint8_t bus, const twai_status_info_t &st) {
   p4CanRxQueued[bus] = st.msgs_to_rx;
   p4CanBusErrors[bus] = st.bus_error_count;
   p4CanArbLost[bus] = st.arb_lost_count;
+  // 开机记录器：每秒采一次错误计数与 TEC，用来判断我们的注入有没有把总线搞脏。
+  bootRecorderSampleStatus(bus, st.bus_error_count, st.arb_lost_count,
+                           (uint8_t)(st.tx_error_counter > 255u ? 255u : st.tx_error_counter),
+                           st.rx_missed_count, st.rx_overrun_count);
   p4CanDriverTxFailed[bus] = st.tx_failed_count;
   p4CanStatusMs[bus] = millis();
 }

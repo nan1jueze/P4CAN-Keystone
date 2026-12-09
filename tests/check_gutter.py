@@ -16,6 +16,7 @@ from playwright.sync_api import sync_playwright
 import json
 import re
 import sys
+from browser import launch as _launch
 
 EDGE_PX = 8
 
@@ -69,9 +70,7 @@ SCAN = """(edge) => {
 def main():
     problems = []
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(
-            executable_path='/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
-            headless=True)
+        browser = _launch(pw, headless=True)
         page = browser.new_page(viewport={'width': 390, 'height': 1200}, device_scale_factor=1)
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))

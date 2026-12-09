@@ -450,6 +450,24 @@ static esp_err_t canTxTwaiTransmitTagged(
       msg, expectedEpoch, CAN_TX_FRESH_BOTH, traceSource);
 }
 
+// 防重启补发专用：允许等待 TX 屏障（最多 waitMs）。
+// 灯光 / 领航等周期性注入都是 0 ms 抢锁、拿不到就跳过，所以这条路径
+// 实际上排在它们前面 —— 上游能用的版本就是这么做的（priorityWait）。
+static esp_err_t canTxTwaiTransmitPriority(const twai_message_t *msg, uint32_t expectedEpoch,
+                                            uint8_t requiredFreshMask, TickType_t waitTicks) {
+  if (!msg) return ESP_ERR_INVALID_ARG;
+  if (canTxAdministrativeHold) return ESP_ERR_INVALID_STATE;
+  if (!canTxBarrierMutex) return ESP_ERR_TIMEOUT;
+  if (xSemaphoreTake(canTxBarrierMutex, waitTicks) != pdTRUE) return ESP_ERR_TIMEOUT;
+  esp_err_t err = ESP_ERR_INVALID_STATE;
+  if (!canTxAdministrativeHold && twaiReady &&
+      canTxBarrierAllowsMaskedPure(canTxBarrierState, expectedEpoch, requiredFreshMask))
+    err = p4CanSendB(msg, 0);
+  xSemaphoreGive(canTxBarrierMutex);
+  canBTraceRecordTx(msg, err, CAN_TX_TRACE_SOURCE_DEFAULT);
+  return err;
+}
+
 // 上电抢发专用（nr4）：只走「管理员挂起 + 互斥锁 + twaiReady + 三路都在跑」这几道闸门，
 // 不要求 fresh mask —— 上电时还没有任何 RX，barrier 必然是空的，而抢发的目的正是
 // 抢在车机读配置之前把帧铺上去。只给 feifanEapNrBootPrime() 用，不要给常规注入用。

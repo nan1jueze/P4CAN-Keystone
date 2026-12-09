@@ -3,6 +3,7 @@
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import json
+from browser import launch as _launch
 
 root = Path(__file__).resolve().parents[1]
 html = (root / 'dashboard_source.html').read_text(encoding='utf8')
@@ -15,9 +16,7 @@ snapshot = {'nag': {'torque': 0, 'apActive': False}, 'blink': {'dasStateValid': 
             'summon': {}, 'cantraffic': {}, 'r79': {}, 's3xy': {'bluetoothEnabled': False}, 'lab3f8': {}}
 
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(
-        executable_path='/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
-        headless=True)
+    browser = _launch(pw, headless=True)
     page = browser.new_page(viewport={'width': 375, 'height': 1400}, device_scale_factor=1)
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))

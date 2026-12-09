@@ -3704,6 +3704,12 @@ static bool injectUlcSnooze3fdMux1(const twai_message_t &src) {
     return true; // The ULC clone owns this stock frame even on enqueue failure.
 }
 
+// TLSSC 恢复：上一次「读改重发」到底有没有真的把改过的帧送出去。
+// 免重启模块靠这个决定能不能停手 —— 看见车发了 0x331 不等于我们的改写帧
+// 上了总线；只看见就停手，车机读到的仍是原厂那帧「封禁」。
+static volatile bool tlsscRestoreEchoOk = false;
+static volatile uint32_t tlsscRestoreEchoMs = 0;
+
 // ── TLSSC Restore : 0x331 DAS_autopilotConfig (Standard 3/Y only) ──
 // Reference firmware semantics verified for Standard 3/Y: preserve byte0 bits
 // 7..6 and force the low six bits to 0x1B. Model Y L remains unsupported until
@@ -3714,14 +3720,25 @@ static void doInjectTlsscRestore(const twai_message_t &src) {
     if (src.extd || src.rtr || src.data_length_code < 1) return;
 
     const uint8_t patched0 = (uint8_t)((src.data[0] & 0xC0U) | 0x1BU);
-    if (patched0 == src.data[0]) return;
-    if (!twaiNonSummonAdmissionOpen()) return;
+    if (patched0 == src.data[0]) {
+      // 原帧本来就是 SELF_DRIVING，总线上已经有了对的值，不算失败。
+      tlsscRestoreEchoOk = true;
+      tlsscRestoreEchoMs = (uint32_t)millis();
+      return;
+    }
+    if (!twaiNonSummonAdmissionOpen()) {
+      tlsscRestoreEchoOk = false;
+      tlsscRestoreEchoMs = (uint32_t)millis();
+      return;
+    }
 
     twai_message_t out = src;
     out.flags = 0;
     out.data[0] = patched0;
     const uint32_t txEpoch = canTxEpochSnapshot();
-    (void)canTxTwaiTransmit(&out, txEpoch);
+    const esp_err_t echoErr = canTxTwaiTransmit(&out, txEpoch);
+    tlsscRestoreEchoOk = (echoErr == ESP_OK);
+    tlsscRestoreEchoMs = (uint32_t)millis();
 }
 
 // ── TLSSC green-light experiment : 0x25D APP_trafficControl / Party CAN ──

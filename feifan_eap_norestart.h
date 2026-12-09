@@ -376,6 +376,8 @@ static void feifanEapNrObserve331(const twai_message_t &f) {
     eapNrFreeRearmPending = true;
   eapNrStockRx++;
   eapNrStockMs = now ? now : 1u;
+  // 记下车自己那条 0x331 的 byte0：0x1B 说明车本来就没被封禁，补帧无意义。
+  bootRecorderStock331(f.data[0]);
   eapNrStockSeenCycle = true;   // nr5：车端说过话了，本轮不再补发
   // 只缓存我们真正要用的形状：byte0 高 2 位保留、低 6 位强制 SELF_DRIVING。
   uint8_t patched[8] = {};
@@ -411,8 +413,15 @@ static bool eapNrTransmitOne(bool blind) {
   // barrier 必然是空的，于是每一帧都被判成 gate-closed —— 实测 tick 补发
   // 53 帧全部失败、burst 白白增长，就是这么来的。抢发通道只校验管理员挂起、
   // 互斥锁和 twaiReady，正是为「还没有任何 RX」这一刻设计的。
+  // 非静默期：只要求 CAN B（VH 位）新鲜，并且最多等 5 ms 拿 TX 屏障。
+  //  · 原来用 CAN_TX_FRESH_BOTH → 要求三路总线都新鲜。车刚醒时另外两路还睡着，
+  //    每一帧都被判 gate-closed，改过的 0x331 根本没上总线，车机于是锁存原厂
+  //    那帧「封禁」→ 重启。上游用的就是 CAN_TX_FRESH_VH：这一帧走 CAN B，
+  //    绝不能因为等 CAN A 醒而挡掉唤醒窗口。
+  //  · 等 5 ms 拿屏障 = 排到灯光/领航前面（它们都是 0 ms 抢锁，抢不到就跳过）。
   const esp_err_t err = blind ? canTxTwaiTransmitBootPrime(&out)
-                              : canTxTwaiTransmit(&out, epoch);
+                              : canTxTwaiTransmitPriority(&out, epoch, CAN_TX_FRESH_VH,
+                                                         pdMS_TO_TICKS(5));
   eapNrLastErr = (int16_t)err;
   if (err == ESP_ERR_TIMEOUT) {
     // TX 屏障锁被别的注入短暂占用（爆闪/AP/维护等），本周期让位。
@@ -533,32 +542,39 @@ static void feifanEapNrTick() {
   if (!activeCanBIsChassis() || !twaiReady) return;
   if (canTxAdministrativeHold || canUsbPassive()) return;
 
-  const bool stockTalking = eapNrStockMs &&
-                            (uint32_t)(now - eapNrStockMs) < FEIFAN_EAP_NR_STOCK_GAP_MS;
+  // 让位条件：车在发 0x331 **而且** 我们上一次改写确实发出去了。
+  // 只看到车发帧就停手是错的 —— 那时我们的改写帧可能被 TX 屏障挡掉，
+  // 总线上只剩原厂那帧「封禁」，车机就会锁存封禁并重启。
+  const bool stockSeen = eapNrStockMs &&
+                         (uint32_t)(now - eapNrStockMs) < FEIFAN_EAP_NR_STOCK_GAP_MS;
+  const bool echoOk = tlsscRestoreEchoOk;
+  const bool stockTalking = stockSeen && echoOk;
   if (stockTalking) {
-    // nr5：车端已经在自己发 0x331 —— 车机起来了。这一刻必须**停手**，不能
-    // 只是让位：车机在运行中看到 DAS 配置变化会重启去重读，我们继续铺补丁帧
-    // 就等于反复触发重启（实测「重启完再重启」就是这么来的）。之后交给读改
-    // 重发那条路，本唤醒周期内不再开任何补发窗口。
+    // nr6：车端已经在自己发 0x331 —— 车机起来了。这里**不能停手**。
+    // 实车开机记录（设备 NVS 里的时间线）：本板 CAN 64 ms 就绪，67 ms 就把
+    // 补丁帧发出去了，可那时总线还静（第一帧别的报文 180 ms 才到），帧等于
+    // 丢在空总线上；车自己的 0x331 到 413 ms 才出现，车机正是在这前后读 DAS
+    // 配置。nr5 恰恰在这里关窗 —— 等于把补丁帧掐在车机开口的那一刻，
+    // 车机随后读到的只剩原厂那帧「封禁」配置，于是锁存、重启。
+    // 现在窗口开着就一直补发：无论车机什么时候读，读到的都是改过的。
+    // 代价：车机在运行中看到配置变化有可能触发它重启。为避免「重启→重开
+    // 窗口→再重启」的循环，检测到车机重启（0x331 静默）就**关窗**，而不是
+    // 重开窗口；本唤醒周期也只开一次窗口。
+    // 让位即可：总线上已经是 stock + patched 成对出现，不用再补。
+    // 窗口留着不关 —— 万一改写被挡（echoOk 变 false），下面的条件一变，
+    // 补发立刻接管。上游能用的版本就是这个逻辑。
     if (!eapNrStockHold) eapNrStockHold = true;
     eapNrStockYield++;
     eapNrFreeRearmPending = false;
     eapNrStockSeenCycle = true;
-    if (eapNrWindowOpen) eapNrCloseWindow(now, EAP_NR_END_STOCK);
     return;
   }
-
-  if (eapNrStockHold) {
-    // 0x331 静默 >= 6 s：判定车机重启过 → 只记一条事件。
-    // nr5：不再无脑重开窗口（理由见上面 stockTalking）。只有「距上次补发已经
-    // 隔了很久」的车机重启才再补一次，且每个唤醒周期最多一次；重启记录始终保留，
-    // 用来判断黑屏到底是谁造成的。
+  if (eapNrStockHold && !stockSeen) {
+    // 0x331 静默 >= 6 s：判定车机重启过 → 记一条事件，并**关窗**。
+    // nr7：不再重开窗口（避免我们自己把一次重启放大成多次）。
     eapNrStockHold = false;
     eapNrRecordRbt(now);
-    if (!eapNrWindowOpen && busAlive && eapNrLateRearmOk(now)) {
-      eapNrLateRearms++;
-      eapNrOpenWindow(now, EAP_NR_ARM_REARM, true);
-    }
+    if (eapNrWindowOpen) eapNrCloseWindow(now, EAP_NR_END_STOCK);
   }
 
   if (!eapNrWindowOpen) {
