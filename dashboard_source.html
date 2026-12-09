@@ -218,16 +218,16 @@ body[data-ap="AUTOSTEER"] .apStateDot,body[data-ap="NOA"] .apStateDot{background
 .homeBusMeta{font-size:11px;color:var(--ink2);margin-top:4px;white-space:pre-line}
 @media (max-width:420px){.homeInjectionGrid{grid-template-columns:1fr}.homeBus{display:flex;align-items:center;gap:10px}.homeBusVal{margin:0 0 0 auto;font-size:16px}.homeBusMeta{display:none}}
 .panel{position:fixed;inset:0;z-index:40;background:var(--bg);transform:translateX(100%);visibility:hidden;
-transition:transform .3s cubic-bezier(.32,.72,0,1),visibility 0s .3s;overflow-y:auto;-webkit-overflow-scrolling:touch}
+transition:transform .34s cubic-bezier(.32,.72,0,1),opacity .18s linear,visibility 0s .34s;overflow-y:auto;-webkit-overflow-scrolling:touch;box-shadow:-14px 0 34px rgba(0,0,0,.10)}
 .panel.show{transform:none;visibility:visible;transition:transform .3s cubic-bezier(.32,.72,0,1)}
 .panel.closing[data-nav="fwd"]{transform:translateX(100%)}
-.panel.closing[data-nav="back"]{transform:translateX(30%);opacity:.4}
+.panel.closing[data-nav="back"]{transform:translateX(100%);opacity:.25}
 .panelin{max-width:640px;margin:0 auto;padding:0 16px calc(40px + env(safe-area-inset-bottom))}
 .paneltop{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;min-height:52px;
 padding:calc(6px + env(safe-area-inset-top)) 8px 6px;background:color-mix(in srgb,var(--bg) 85%,transparent);
 -webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px)}
 .paneltitle{font-size:16px;font-weight:600}
-.backbtn{display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin-left:-8px;color:var(--blue);font-size:22px}
+.backbtn{display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin-left:-8px;color:var(--blue);font-size:22px;transition:transform .12s ease,opacity .12s ease}.backbtn:active{transform:scale(.9);opacity:.55}
 .backIcon{width:22px;height:22px}
 .panelHero{font-size:28px;font-weight:700;letter-spacing:-.02em;margin:2px 0 2px}
 .panelSub{font-size:14px;color:var(--ink2);margin:0 0 16px}
@@ -473,6 +473,16 @@ body.setup-active>.warningModal,body.setup-active>.rebootScreen{z-index:110}
 .performanceState{font-size:13px;color:var(--ink2)}
 .performanceToggle[aria-pressed="true"]{background:var(--blue);color:#fff}
 .performanceToggle[aria-pressed="true"] .performanceState{color:rgba(255,255,255,.8)}
+/* 苹果风格提示条：毛玻璃胶囊 + iOS 弹性缓动 */
+.p4Toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));
+transform:translate(-50%,14px);z-index:90;max-width:min(88vw,440px);
+padding:12px 18px;border-radius:16px;background:rgba(28,28,30,.86);
+-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);
+box-shadow:0 14px 34px rgba(0,0,0,.22);color:#fff;font-size:14px;line-height:1.45;
+text-align:center;opacity:0;pointer-events:none;
+transition:opacity .22s cubic-bezier(.32,.72,0,1),transform .22s cubic-bezier(.32,.72,0,1)}
+.p4Toast.show{opacity:1;transform:translate(-50%,0)}
+.p4Toast.bad{background:rgba(186,44,34,.9)}
 .statusTag{font-size:11px;font-weight:700;color:var(--red);background:rgba(255,59,48,.12);border-radius:100px;padding:2px 8px;margin-left:6px}
 .dangerZoneHead .sectiontitle{color:var(--red)}
 .nagAdvancedLink{width:100%;text-align:left;background:none;border:0}
@@ -986,6 +996,7 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 </div></section>
 <!--P4CAN-FEIFAN-PANELS-END-->
 
+<div class="p4Toast" id="uiToast" role="status" aria-live="polite"></div>
 <nav aria-label="主导航" class="bottomnav" id="bottomNav"><button class="navbtn active" data-page="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg><span>常用</span></button><button class="navbtn" data-page="assist"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3"/><path d="M5 7l2 2"/><path d="M19 7l-2 2"/><path d="M12 12a5 5 0 0 1 5 5H7a5 5 0 0 1 5-5z"/></svg><span>驾驶</span></button><button class="navbtn" data-page="lighting"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.6 1 1.5 1 2.5h6c0-1 .3-1.9 1-2.5A6 6 0 0 0 12 3z"/></svg><span>灯光与车身</span></button><button class="navbtn" data-page="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12a7 7 0 0 0 .1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6A7 7 0 0 0 19 12z"/></svg><span>系统</span></button><button class="navbtn hiddenByProfile" data-page="lab" id="labNavBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3v6L4.5 18a2 2 0 0 0 1.7 3h11.6a2 2 0 0 0 1.7-3L14 9V3"/><path d="M8 3h8"/></svg><span>实验室</span></button></nav>
 <div class="sheetback" id="sheetback"></div>
 <section class="sheet" id="actionSheet"><div class="handle"></div><div class="sheett" id="actionSheetTitle">选择操作</div><div class="sheets" id="actionSheetSub">选择此按键手势要执行的操作。</div><div class="actionSheetList" id="actionChoices"></div><button class="sheetCancel" id="actionCancel">取消</button></section>
@@ -1243,7 +1254,38 @@ function panelBack(btn){const p=btn.closest('.panel');const target=p?.dataset.ru
 document.querySelectorAll('[data-panel]').forEach(r=>r.onclick=()=>openPanel(r.dataset.panel));document.querySelectorAll('.backbtn').forEach(b=>b.onclick=()=>panelBack(b));
 $('nagAdvancedOpen').onclick=()=>{const card=$('nagAdvancedCard');const expanded=card.classList.toggle('tuUiHidden')===false;$('nagAdvancedOpen').setAttribute('aria-expanded',String(expanded));if(expanded)card.scrollIntoView({behavior:'smooth',block:'nearest'});};
 function setConn(good){document.querySelectorAll('[data-conn]').forEach(e=>{if(otaUiPhase==='uploading'){e.textContent='更新中…';e.className='live busy';return}if(otaUiPhase==='rebooting'){e.textContent='重启中…';e.className='live busy';return}if(otaUiPhase==='reconnecting'){e.textContent='正在重新连接…';e.className='live busy';return}if(downloadInProgress){e.textContent=downloadProgress===null?'下载中…':`Downloading… ${downloadProgress}%`;e.className='live busy';return}e.textContent=good?'已连接':'已断开';e.className='live'+(good?' on':' off')})}
-function ok(){lastOk=Date.now();setConn(true)}addEventListener('ff-link-ok',function(){ok()});setInterval(()=>{if(otaUiPhase!=='idle'){setConn(true);return}if(downloadInProgress){setConn(true);return}if(Date.now()-lastOk>4200)setConn(false)},700);
+function ok(){lastOk=Date.now();setConn(true)}
+/* 提示条：iOS 风格，自动消失 */
+var p4ToastTimer=null;
+function toast(msg,kind){
+  var t=document.getElementById('uiToast');if(!t||!msg)return;
+  t.textContent=msg;
+  t.className='p4Toast'+(kind==='bad'?' bad':'')+' show';
+  if(p4ToastTimer)clearTimeout(p4ToastTimer);
+  p4ToastTimer=setTimeout(function(){t.classList.remove('show')},2800);
+}
+/* 写操作失败必须让用户看见：post() 会抛错，而调用方多半把错误吞了。
+   这里统一兜底：失败提示一次（不改变原有处理逻辑）。 */
+var p4PostRaw=post;
+post=async function(url){
+  let r;
+  try{ r=await fetch(url,{method:'POST'}); }
+  catch(e){ toast('操作失败：网络错误','bad'); throw new Error('网络错误'); }
+  let j=null;
+  try{ j=await r.clone().json(); }catch(e){}
+  if(!r.ok&&!(r.status===202)){
+    const msg=(j&&(j.error||j.message))||('HTTP '+r.status);
+    toast('操作失败：'+msg,'bad');
+    throw new Error(msg);
+  }
+  if(j&&j.ok===false){
+    const msg=j.error||'设备拒绝了这次操作';
+    toast('操作失败：'+msg,'bad');
+    throw new Error(msg);
+  }
+  ok();
+  return r;
+};addEventListener('ff-link-ok',function(){ok()});setInterval(()=>{if(otaUiPhase!=='idle'){setConn(true);return}if(downloadInProgress){setConn(true);return}if(Date.now()-lastOk>4200)setConn(false)},700);
 async function downloadFile(url,name,label){if(downloadInProgress)return;downloadInProgress=true;downloadStartedAt=Date.now();downloadManaged=true;setDownloadProgress(0);try{const response=await fetch(url,{cache:'no-store'});if(!response.ok)throw Error(response.status);lastOk=Date.now();const total=Math.max(0,Number(response.headers.get('Content-Length'))||0);if(response.body&&total>0){const reader=response.body.getReader(),parts=[];let done=0,lastPct=-1;for(;;){const r=await reader.read();if(r.done)break;if(!r.value)continue;parts.push(r.value);done+=r.value.byteLength;const pct=Math.min(99,Math.floor(done*100/total));if(pct!==lastPct){lastPct=pct;setDownloadProgress(pct)}}const blob=new Blob(parts,{type:response.headers.get('Content-Type')||'application/octet-stream'});parts.length=0;setDownloadProgress(100);saveDownloadedBlob(blob,name)}else{const blob=await response.blob();setDownloadProgress(100);saveDownloadedBlob(blob,name)};await new Promise(r=>setTimeout(r,250))}catch(e){}finally{downloadInProgress=false;downloadManaged=false;downloadProgress=null;setConn(Date.now()-lastOk<=4200);if(typeof forcePoll==='function')setTimeout(()=>forcePoll(),0)}}
 function setDownloadProgress(value){downloadProgress=value===null?null:Math.max(0,Math.min(100,Math.round(Number(value)||0)));setConn(true)}
 function researchCsvIsDataRow(line){return !!line&&line[0]!=='#'&&!line.startsWith('segment_id,')}
@@ -1447,7 +1489,7 @@ $('upJoin').onclick=async()=>{
   setTimeout(fetchUplink,1200);
 };
 $('upOff').onclick=async()=>{
-  try{await post('/api/wifi/uplink?off=1');}catch(e){}
+  try{await post('/api/wifi/uplink?off=1');toast('中继已关闭');}catch(e){}
   setTimeout(fetchUplink,400);
 };
 setInterval(()=>{const p=$('panelWireless');if(p&&p.classList.contains('show'))fetchUplink()},3000);
@@ -1530,7 +1572,7 @@ async function fetchWifi(force=false){try{const w=await jget('/api/wifi/status')
 function utf8Bytes(v){return new TextEncoder().encode(v).length}
 $('wifiSsid').oninput=$('wifiPassword').oninput=()=>{wifiDirty=true;$('wifiApply').textContent='应用 Wi-Fi 设置 · 尚未保存'};
 $('wifiPasswordToggle').onclick=()=>{const p=$('wifiPassword'),show=p.type==='password';p.type=show?'text':'password';$('wifiPasswordToggle').textContent=show?'隐藏':'显示'};
-$('wifiApply').onclick=async()=>{const ssid=$('wifiSsid').value,password=$('wifiPassword').value,sb=utf8Bytes(ssid),pb=utf8Bytes(password);if(sb<1||sb>32)return ;if(pb!==0&&(pb<8||pb>63))return ;$('wifiApply').disabled=true;try{const r=await post('/api/wifi/apply?ssid='+encodeURIComponent(ssid)+'&password='+encodeURIComponent(password)),j=await r.json();wifiDirty=false;if(!j.reconnecting){$('wifiApply').disabled=false;$('wifiApply').textContent='应用 Wi-Fi 设置';;return fetchWifi(true)}const passLine=password?'密码：'+password:'密码未更改';showReconnectScreen('Wi-Fi 接入点已更改','连接到“'+ssid+'”\n'+passLine+'\n\n如果自动加入已关闭，请手动重新连接。此页面会自动恢复。','reconnecting');waitForP4CanReconnect({title:'Wi-Fi 接入点已更改',sub:'连接到“'+ssid+'”\n'+passLine+'\n\n如果自动加入已关闭，请手动重新连接。此页面会自动恢复。',minWaitMs:1800,phase:'reconnecting'})}catch(e){$('wifiApply').disabled=false;}};
+$('wifiApply').onclick=async()=>{const ssid=$('wifiSsid').value,password=$('wifiPassword').value,sb=utf8Bytes(ssid),pb=utf8Bytes(password);if(sb<1||sb>32){toast('Wi-Fi 名称要 1–32 字节','bad');return}if(pb!==0&&(pb<8||pb>63)){toast('Wi-Fi 密码要 8–63 字节；留空表示不改密码','bad');return}$('wifiApply').disabled=true;try{const r=await post('/api/wifi/apply?ssid='+encodeURIComponent(ssid)+'&password='+encodeURIComponent(password)),j=await r.json();wifiDirty=false;if(!j.reconnecting){$('wifiApply').disabled=false;$('wifiApply').textContent='应用 Wi-Fi 设置';toast('与当前设置相同，无需改动');return fetchWifi(true)}toast('已保存 · 正在重建热点（CAN / 蓝牙不受影响）');const passLine=password?'密码：'+password:'密码未更改';showReconnectScreen('Wi-Fi 接入点已更改','连接到“'+ssid+'”\n'+passLine+'\n\n如果自动加入已关闭，请手动重新连接。此页面会自动恢复。','reconnecting');waitForP4CanReconnect({title:'Wi-Fi 接入点已更改',sub:'连接到“'+ssid+'”\n'+passLine+'\n\n如果自动加入已关闭，请手动重新连接。此页面会自动恢复。',minWaitMs:1800,phase:'reconnecting'})}catch(e){$('wifiApply').disabled=false;}};
 function syncChecks(ids,v){ids.forEach(id=>{const e=$(id);if(e)e.checked=!!v})}
 function syncSettingChoices(attribute,value){document.querySelectorAll('['+attribute+']').forEach(button=>button.setAttribute('aria-pressed',String(button.getAttribute(attribute)===String(value))))}
 function renderDashboardPollRate(){const e=$('dashboardPollRate'),d=$('dashboardPollDesc');if(e)e.value=String(dashboardPollMs);if(d)d.textContent='主页刷新 · '+dashboardPollMs+' ms'+(dashboardPollMs===500?' · 默认':'');syncSettingChoices('data-poll-choice',dashboardPollMs)}function setDashboardPollRate(ms){ms=Number(ms);if(!DASHBOARD_POLL_OPTIONS.includes(ms))ms=500;dashboardPollMs=ms;try{localStorage.setItem('p4canDashboardPollMs',String(ms))}catch(e){}renderDashboardPollRate();if(typeof pollLast==='object')pollLast.homeSnap=0;if(universalBootReady&&typeof pollTick==='function')pollTick(true);}if($('dashboardPollRate')){$('dashboardPollRate').onchange=e=>setDashboardPollRate(e.target.value);renderDashboardPollRate()}
