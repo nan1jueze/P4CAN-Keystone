@@ -378,7 +378,7 @@ static void feifanEapNrObserve331(const twai_message_t &f) {
   eapNrStockMs = now ? now : 1u;
   // 记下车自己那条 0x331 的 byte0：0x1B 说明车本来就没被封禁，补帧无意义。
   bootRecorderStock331(f.data[0]);
-  eapNrStockSeenCycle = true;   // nr5：车端说过话了，本轮不再补发
+  // nr8：不再因为车端说过话就永久放弃补发（见 tick 里的说明）。
   // 只缓存我们真正要用的形状：byte0 高 2 位保留、低 6 位强制 SELF_DRIVING。
   uint8_t patched[8] = {};
   const uint8_t n = f.data_length_code > 8 ? 8 : f.data_length_code;
@@ -566,19 +566,26 @@ static void feifanEapNrTick() {
     if (!eapNrStockHold) eapNrStockHold = true;
     eapNrStockYield++;
     eapNrFreeRearmPending = false;
-    eapNrStockSeenCycle = true;
+    // nr8：这里原来置 eapNrStockSeenCycle，配合下面的开窗门禁等于「本轮
+    // 永久放弃补发」。车辆一直醒着时它只在整车静默 60 s 后才会被清掉，
+    // 所以车机中途重启一次之后就再没有任何补发兜底。现在只让位，不放弃。
     return;
   }
   if (eapNrStockHold && !stockSeen) {
-    // 0x331 静默 >= 6 s：判定车机重启过 → 记一条事件，并**关窗**。
-    // nr7：不再重开窗口（避免我们自己把一次重启放大成多次）。
+    // 0x331 静默 >= 6 s：判定车机重启过 → 记一条事件。
+    // nr8（最小修复）：这里原来直接**关窗**。关窗之后本轮再也不会补发，
+    // 而车机重启后要重新读一次 DAS 配置 —— 它读到的又是原厂那帧「封禁」，
+    // 于是再重启一次。这就是「休眠唤醒后重启两次」的直接来源。
+    // 现在只让位、不关窗：窗口还在 60 s 内就让补发自动恢复（此时
+    // stockSeen 已为 false，上面的让位块不再拦截）；窗口已经到期的，
+    // 仍按 nr7 的规则等下一次车辆唤醒，不主动重开（避免 nr3/nr4 那种
+    // 「重开一次换一次重启」）。
     eapNrStockHold = false;
     eapNrRecordRbt(now);
-    if (eapNrWindowOpen) eapNrCloseWindow(now, EAP_NR_END_STOCK);
   }
 
   if (!eapNrWindowOpen) {
-    if (eapNrStockSeenCycle) return;   // nr5：本轮车已说过话，不再补发
+    // nr8：去掉了「本列车端说过话就永不再补发」这道门。
     // 上电后的**第一个**窗口不等总线活。抢跑的全部意义就是在车机锁存 DAS
     // 配置之前把帧铺上总线，而那一刻总线通常还是静的 —— 本板上电 58 ms 就绪，
     // 车机要 2~3 s 才开始发报文。nr5 当初把 busAlive 前置放在这里，等于把
@@ -667,7 +674,9 @@ static String feifanEapNrConfigJson() {
   j += ",\"rearms\":"; j += String((unsigned)eapNrRearms);
   j += ",\"maxRearms\":"; j += String((unsigned)FEIFAN_EAP_NR_MAX_REARMS);
   j += ",\"cycleMs\":"; j += String((unsigned long)eapNrCycleMs);
-  j += ",\"stockSeen\":"; j += eapNrStockSeenCycle ? "true" : "false";
+  // nr8：stockSeen 现在恒为 false（不再有「永久放弃」这个状态），改成上报
+  // 真实状态：当前是否正在为车端的 0x331 让位。
+  j += ",\"stockSeen\":"; j += eapNrStockHold ? "true" : "false";
   j += ",\"canRearm\":"; j += eapNrCanRearm(now) ? "true" : "false";
   j += ",\"stockHold\":"; j += eapNrStockHold ? "true" : "false";
   j += ",\"stockYield\":"; j += String((unsigned long)eapNrStockYield);
