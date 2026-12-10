@@ -255,7 +255,7 @@ python tools/check_api_contract.py # 前端调用的接口固件是否都有
 
 | 微信支付 | 支付宝 |
 |:---:|:---:|
-| ![微信支付收款码](assets/wechat-qr.png) | ![支付宝收款码](assets/alipay-qr.png) |
+| <img src="assets/wechat-qr.png" width="200" alt="微信支付收款码"> | <img src="assets/alipay-qr.png" width="200" alt="支付宝收款码"> |
 
 *赞赏是自愿的 —— 它不会解锁任何功能，也不会影响固件的任何行为。*
 
