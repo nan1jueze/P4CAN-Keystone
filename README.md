@@ -251,11 +251,13 @@ python tools/check_api_contract.py # 前端调用的接口固件是否都有
 
 ## 支持 / Support
 
-如果这个项目帮到了你，欢迎请作者喝杯咖啡。扫码直接转到作者本人账户，金额随意：
+如果这个项目帮到了你，欢迎请作者喝杯咖啡。扫码直接转到作者本人账户，金额随意（左微信 / 右支付宝，中心已带品牌标识）：
 
-| 微信支付 | 支付宝 |
-|:---:|:---:|
-| <img src="assets/wechat-qr.png" width="200" alt="微信支付收款码"> | <img src="assets/alipay-qr.png" width="200" alt="支付宝收款码"> |
+<p align="center">
+  <img src="assets/wechat-qr.png" width="200" alt="微信支付收款码">
+  &#8194;&#8194;
+  <img src="assets/alipay-qr.png" width="200" alt="支付宝收款码">
+</p>
 
 *赞赏是自愿的 —— 它不会解锁任何功能，也不会影响固件的任何行为。*
 
