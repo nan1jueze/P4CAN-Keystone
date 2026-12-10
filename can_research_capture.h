@@ -237,7 +237,7 @@ static volatile uint32_t researchCaptureIgnored = 0;
 static volatile uint32_t researchCaptureDropped = 0;
 static volatile bool researchCaptureUsingPsram = false;
 
-// Latest metadata for the existing P4CAN-Ultra VH 0x3F8 overlay TX attempt.
+// Latest metadata for the existing P4CAN-Keystone VH 0x3F8 overlay TX attempt.
 static volatile uint32_t researchCaptureTx3f8Ms = 0;
 static volatile uint8_t researchCaptureTx3f8Dlc = 0;
 static volatile uint8_t researchCaptureTx3f8Ok = 0;

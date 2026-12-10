@@ -1491,7 +1491,7 @@ static String bootCaptureToCsv() {
 }
 
 static void httpBootCaptureCsv() {
-  server.sendHeader("Content-Disposition", "attachment; filename=P4CAN-Ultra_boot_capture.csv");
+  server.sendHeader("Content-Disposition", "attachment; filename=P4CAN-Keystone_boot_capture.csv");
   server.send(200, "text/csv", bootCaptureToCsv());
 }
 
@@ -1539,7 +1539,7 @@ static void httpCanATxTraceCsv() {
   memcpy(entries, canATxTraceFrozen, sizeof(CanATxTraceEntry) * count);
   portEXIT_CRITICAL(&canATxTraceMux);
 
-  server.sendHeader("Content-Disposition", "attachment; filename=P4CAN-Ultra_CANA_TX_TRACE.csv");
+  server.sendHeader("Content-Disposition", "attachment; filename=P4CAN-Keystone_CANA_TX_TRACE.csv");
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, "text/csv", "");
   char line[384];
@@ -1593,7 +1593,7 @@ static void httpCanBTxTraceCsv() {
   memcpy(entries, canBTxTraceFrozen, sizeof(CanBTxTraceEntry) * count);
   portEXIT_CRITICAL(&canBTxTraceMux);
 
-  server.sendHeader("Content-Disposition", "attachment; filename=P4CAN-Ultra_CANB_TX_TRACE.csv");
+  server.sendHeader("Content-Disposition", "attachment; filename=P4CAN-Keystone_CANB_TX_TRACE.csv");
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, "text/csv", "");
   char line[320];
@@ -1627,7 +1627,7 @@ static void wifiApBuildDefaultSsid(String &ssid) {
   uint8_t mac[6] = {0};
   WiFi.softAPmacAddress(mac);
   char buf[40];
-  snprintf(buf, sizeof(buf), "P4CAN-Ultra-%02X%02X", mac[4], mac[5]);
+  snprintf(buf, sizeof(buf), "P4CAN-Keystone-%02X%02X", mac[4], mac[5]);
   ssid = buf;
 }
 
@@ -1657,14 +1657,27 @@ static bool wifiApConfigValid(const String &ssid, const String &password, String
 
 // 一次性迁移：NVS 里存的如果正是旧版默认热点名（P4-CAN-XXXX，XXXX 是 MAC 后两字节），
 // 改用新的默认名。只匹配旧默认格式，用户自定义的名字一律不动。
+// 出厂默认 SSID 的历史形态：都当作「用户没自己改过」，一律换成当前默认名，
+// 这样升级固件（包括 P4CAN-Ultra → P4CAN-Keystone 这种改名）之后，设备不会
+// 一直沿用 NVS 里存着的那个旧默认名。
 static bool wifiApSsidIsLegacyDefault(const String &s) {
-  if (s.length() != 11 || !s.startsWith("P4-CAN-")) return false;
-  for (uint8_t i = 7; i < 11; i++) {
-    const char c = s[i];
-    const bool hex = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f');
-    if (!hex) return false;
+  // 一代：P4-CAN-XXXX（7 + 4）
+  if (s.length() == 11 && s.startsWith("P4-CAN-")) {
+    for (uint8_t i = 7; i < 11; i++) {
+      const char c = s[i];
+      if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f'))) return false;
+    }
+    return true;
   }
-  return true;
+  // 二代：P4CAN-Ultra-XXXX（12 + 4）
+  if (s.length() == 16 && s.startsWith("P4CAN-Ultra-")) {
+    for (uint8_t i = 12; i < 16; i++) {
+      const char c = s[i];
+      if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f'))) return false;
+    }
+    return true;
+  }
+  return false;
 }
 
 static void wifiApLoadConfig(String &ssid, String &password) {
@@ -1730,10 +1743,10 @@ static bool wifiApActivate(const String &requestedSsid, const String &requestedP
 static void wifiApBootStart() {
   // 先读上游配置：p4NetworkBeginWifi() 要根据它决定 AP 还是 AP+STA。
   p4UpLoad();
-  Serial.println("[P4CAN-Ultra WiFi] Starting ESP-Hosted C6...");
+  Serial.println("[P4CAN-Keystone WiFi] Starting ESP-Hosted C6...");
   bool ready = p4NetworkBeginWifi();
   if (ready) {
-    Serial.printf("[P4CAN-Ultra WiFi] Hosted host %lu.%lu.%lu / C6 %lu.%lu.%lu\n",
+    Serial.printf("[P4CAN-Keystone WiFi] Hosted host %lu.%lu.%lu / C6 %lu.%lu.%lu\n",
         (unsigned long)p4NetworkHostVersion[0], (unsigned long)p4NetworkHostVersion[1],
         (unsigned long)p4NetworkHostVersion[2], (unsigned long)p4NetworkSlaveVersion[0],
         (unsigned long)p4NetworkSlaveVersion[1], (unsigned long)p4NetworkSlaveVersion[2]);
@@ -1742,9 +1755,9 @@ static void wifiApBootStart() {
     ready = wifiApActivate(ssid, password, true);
   }
   if (ready)
-    Serial.printf("[P4CAN-Ultra WiFi] AP %s / http://192.168.4.1\n", wifiApActiveSsid.c_str());
+    Serial.printf("[P4CAN-Keystone WiFi] AP %s / http://192.168.4.1\n", wifiApActiveSsid.c_str());
   else
-    Serial.printf("[P4CAN-Ultra WiFi] %s; web task will retry, BLE waits for AP\n", p4NetworkPhaseName());
+    Serial.printf("[P4CAN-Keystone WiFi] %s; web task will retry, BLE waits for AP\n", p4NetworkPhaseName());
 }
 
 static String wifiApJsonEscape(const String &in) {
@@ -2091,7 +2104,7 @@ static void httpS3xyClear() {
 
 static void httpS3xyLogCsv() {
 #if S3XY_DIAGNOSTICS_ENABLED
-  server.sendHeader("Content-Disposition", "attachment; filename=P4CAN-Ultra_S3XY_multi.csv");
+  server.sendHeader("Content-Disposition", "attachment; filename=P4CAN-Keystone_S3XY_multi.csv");
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, "text/csv", "");
   server.sendContent("seq,ms,slot,type,rssi,len,data_hex,detail\n", sizeof("seq,ms,slot,type,rssi,len,data_hex,detail\n") - 1);
@@ -2853,7 +2866,7 @@ static void httpResearchCaptureCsv() {
     snprintf(line, sizeof(line), "%u,%s,%s,%s,%d,%lu,%lld,%u,%s,%s,%s,%d,0x%03X,%u,\"%s\"\n",
              (unsigned)e.segment, researchCaptureLabelSlotName(meta.labelSlot), quotedLabel, phase, (int)e.relativeMs,
              (unsigned long)meta.triggerMs, (long long)snapMs, (unsigned)e.frameAgeMs,
-             physicalBus, busRole, isTx ? "P4CAN-Ultra_TX" : "RX", txOk, (unsigned)e.id, (unsigned)e.dlc, raw);
+             physicalBus, busRole, isTx ? "P4CAN-Keystone_TX" : "RX", txOk, (unsigned)e.id, (unsigned)e.dlc, raw);
     researchCaptureCsvAppend(chunk, line);
     if ((i & 0x3FFU) == 0x3FFU) vTaskDelay(1);
   }
@@ -2993,7 +3006,7 @@ static void httpCapCsv() {
   const uint32_t total = ffCapTotal;
   const uint32_t cap = ffCapCap;
   uint32_t have = ffCapBuf ? (total < cap ? total : cap) : 0u;
-  server.sendHeader("Content-Disposition", "attachment; filename=P4CAN-Ultra_capture.csv");
+  server.sendHeader("Content-Disposition", "attachment; filename=P4CAN-Keystone_capture.csv");
   server.sendHeader("Cache-Control", "no-store");
   server.sendHeader("X-P4CAN-Ultra-CSV-Rows", String((unsigned long)have));
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);

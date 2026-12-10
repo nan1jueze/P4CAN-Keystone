@@ -1332,7 +1332,7 @@ static void canSupervisorTask(void* arg) {
           requestCanSubsystemRestart(CAN_SUP_HARD_ACQUIRE, CAN_REC_WAKE_ACQUIRE_TIMEOUT);
         }
       } else {
-        // Cold boot / P4CAN-Ultra reset before a full A+B acquisition.
+        // Cold boot / P4CAN-Keystone reset before a full A+B acquisition.
         // Retry hard initialization only a bounded number of times. If the
         // vehicle is simply asleep, stop tearing controllers down and wait for
         // a real CAN frame to wake the acquisition path.
@@ -1385,7 +1385,7 @@ static void canSupervisorTask(void* arg) {
 
     if (cmd != CAN_SUP_NONE && !canSubsystemBusy) {
       if (!recoveryHardReinitialize(cmd, diagReason)) {
-        P4CAN_SERIAL_PRINTLN("[CAN SUP] subsystem recovery failed -> reboot P4CAN-Ultra");
+        P4CAN_SERIAL_PRINTLN("[CAN SUP] subsystem recovery failed -> reboot P4CAN-Keystone");
         restartP4CanSafely();
       }
     }

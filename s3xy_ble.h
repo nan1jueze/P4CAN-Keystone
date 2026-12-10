@@ -756,7 +756,7 @@ static void s3xyRegistrySaveSlot(uint8_t slot) {
   p.end();
 
   // Do not trust a successful-looking put call. Re-open NVS read-only and verify
-  // the exact raw 3D49 bytes that must survive a P4CAN-Ultra reboot.
+  // the exact raw 3D49 bytes that must survive a P4CAN-Keystone reboot.
   bool verified = false;
   if (used && peerIdLen) {
     Preferences v;
@@ -1538,7 +1538,7 @@ static bool s3xyMapperInit() {
   const bool cryptoBlocked = s3xyCryptoChecked && !s3xyCryptoReady;
   portEXIT_CRITICAL(&s3xyMux);
   if (cryptoBlocked) return false;
-  if (!BLEDevice::init("P4CAN-Ultra S3XY") || !p4BleSecurityInit()) {
+  if (!BLEDevice::init("P4CAN-Keystone S3XY") || !p4BleSecurityInit()) {
     s3xyLogPush(S3XY_LOG_ERROR, "BLE host/security observer initialization failed");
     return false;
   }

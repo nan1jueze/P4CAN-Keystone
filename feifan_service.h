@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────
-// 维护模式（Service Mode）—— 对齐上游 P4CAN-Ultra v3.35.0/3.35.3
+// 维护模式（Service Mode）—— 对齐上游 上游 v3.35.0/3.35.3
 //
 // 上游 service_settings.h 的结论：
 //   · 0x339 VCSEC_authentication，DLC 8，data[5] bit7 = 进入维护模式的请求；

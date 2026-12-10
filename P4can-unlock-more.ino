@@ -1,4 +1,4 @@
-// P4CAN-Ultra v3.41.9 - Model 3/Y / Model YL firmware
+// P4CAN-Keystone v3.41.9 - Model 3/Y / Model YL firmware
 
 #include <Arduino.h>
 #include <WiFi.h>
@@ -103,7 +103,7 @@ void setup() {
   Serial.begin(115200);
   delay(30);   // nr4：300 -> 30 ms。CH343 只需要几十毫秒就稳定。
   if (!p4NetworkPrepare())
-    Serial.println("[P4CAN-Ultra WiFi] HOSTED_PINS_FAILED: WiFi/BLE initialization blocked");
+    Serial.println("[P4CAN-Keystone WiFi] HOSTED_PINS_FAILED: WiFi/BLE initialization blocked");
   canUsbLoadMode();
   setCanTxAdministrativeHold(false);
   delay(10);  // nr4：100 -> 10 ms。原注释已写明 CAN startup is not held here。
@@ -111,7 +111,7 @@ void setup() {
   rtcBootCount++;
 #if P4CAN_SERIAL_DIAGNOSTICS
   esp_reset_reason_t reset_reason = esp_reset_reason();
-  Serial.printf("\n=== P4CAN-Ultra ===\n");
+  Serial.printf("\n=== P4CAN-Keystone ===\n");
   Serial.printf("Reset reason: %d (%s)\n", reset_reason, resetReasonName(reset_reason));
   Serial.printf("RTC boot count: %lu\n", (unsigned long)rtcBootCount);
   if (reset_reason == ESP_RST_BROWNOUT) {
@@ -214,7 +214,7 @@ void setup() {
   // the pin map can be repaired in Settings > CAN GPIO.
   (void)p4CanGpioLoadAtBoot();
   if (!p4CanGpioValid) {
-    P4CAN_SERIAL_PRINTF("[P4CAN-Ultra] %s; WiFi/dashboard recovery only\n", p4CanGpioLastError);
+    P4CAN_SERIAL_PRINTF("[P4CAN-Keystone] %s; WiFi/dashboard recovery only\n", p4CanGpioLastError);
     wifiApBootStart();
     BaseType_t retWebGpio = xTaskCreatePinnedToCore(webTask, "web", 8192, nullptr, 2, &webTaskHandle, 0);
     if (retWebGpio != pdPASS) restartP4CanSafely();
@@ -250,7 +250,7 @@ void setup() {
       const bool ready = p4CanInstall(bus, canUsbPassive(),
           bus == p4CanBusB() ? TWAI_TX_QUEUE_LEN : 32);
       earlyOk = ready && earlyOk;
-      P4CAN_SERIAL_PRINTF("[P4CAN-Ultra] early CAN%u %s TWAI%u TX%d RX%d: %s\n",
+      P4CAN_SERIAL_PRINTF("[P4CAN-Keystone] early CAN%u %s TWAI%u TX%d RX%d: %s\n",
           bus + 1, p4CanNames[bus], bus, p4CanTxPins[bus], p4CanRxPins[bus],
           esp_err_to_name(p4CanInitError[bus]));
     }
@@ -316,7 +316,7 @@ void setup() {
     const bool ready = p4CanInstall(bus, canUsbPassive(),
         bus == p4CanBusB() ? TWAI_TX_QUEUE_LEN : 32);
     allCanReady = ready && allCanReady;
-    Serial.printf("[P4CAN-Ultra] CAN%u %s TWAI%u TX%d RX%d %s: %s\n", bus + 1,
+    Serial.printf("[P4CAN-Keystone] CAN%u %s TWAI%u TX%d RX%d %s: %s\n", bus + 1,
         p4CanNames[bus], bus, p4CanTxPins[bus], p4CanRxPins[bus],
         canUsbPassive() ? "LISTEN_ONLY" : "NORMAL", esp_err_to_name(p4CanInitError[bus]));
   }

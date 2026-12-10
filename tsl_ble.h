@@ -420,7 +420,7 @@ static bool tslBegin() {
     return false;
   }
   if (!BLEDevice::getInitialized()) {
-    if (!BLEDevice::init("P4CAN-Ultra TSL")) {
+    if (!BLEDevice::init("P4CAN-Keystone TSL")) {
       tslSetError("BLE host init failed");
       return false;
     }
