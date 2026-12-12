@@ -5,9 +5,10 @@
 | 来源 | 用途 | 许可 |
 |---|---|---|
 | [06066060606060/P4can-universal-unlock](https://github.com/06066060606060/P4can-universal-unlock) | 上游基线：P4-CAN Universal v3.29.3 的全部功能与架构 | GPL-3.0 |
-| [baicyber/P4can-No-Reboot](https://github.com/baicyber/P4can-No-Reboot) | `v3.29.3-kl22` 基线（`platformio.ini` 注释里写明），含 TLSSC 免重启的最初实现 | GPL-3.0 |
+| [baicyber/P4can-No-Reboot](https://github.com/baicyber/P4can-No-Reboot) | `v3.29.3-kl22` 基线（`platformio.ini` 注释里写明），含 TLSSC 免重启的最初实现；无限距离召唤（`0x309` → `0x3DB` 坐标替换）方案也出自这里 | GPL-3.0 |
 | [i520e3e4/p4can-unlock-more](https://github.com/i520e3e4/p4can-unlock-more) | `P4can-unlock-more.ino` 的来源工程 | GPL-3.0 |
 | [Kaiser-DMr/p4can-firmware-ban-reboot-fix](https://github.com/Kaiser-DMr/p4can-firmware-ban-reboot-fix) | `battery_pure.h` / `battery_runtime.h`（batt2：只读 SOC/SOH 解析） | GPL-3.0 |
+| [lipanlp/Tesla-P4CAN-Ultra](https://github.com/lipanlp/Tesla-P4CAN-Ultra) | `summon_range_unlock.h` / `summon_range_unlock_pure.h`（无限距离召唤：RX 观测、TX 注入、NVS 开关与统计；纯逻辑与安全闸门按本仓库惯例重写） | GPL-3.0 |
 
 ## 本仓库相对上游的改动（摘要）
 
@@ -21,6 +22,10 @@
   （`GET /api/system/bootrecorder`，串口 `DUMP BOOTREC`）
 - 新增只读硬件状态接口 `GET /api/system/hwinfo`（串口 `DUMP HWINFO`）
 - 新增电池只读接口 `GET /api/battery/stats`（0x292 / 0x352 / 0x33A），仪表盘首页与诊断页显示
+- 新增无限距离召唤（`summon_range_unlock.h` / `summon_range_unlock_pure.h`）：用 `0x309`
+  车辆自身坐标替换 `0x3DB` 里的手机坐标，收到原厂帧立即回显并在新鲜期内以 10 Hz 补发；
+  默认关闭、跨上电保存，不改写 `0x3DC`，不绕过原厂松手即停，Model Y L 不支持
+  （`GET /api/summon-range/stats`、`POST /api/summon-range/update`，界面「驾驶 → 无限距离召唤」）
 - 新增串口 `DUMP BOOTREC` / `DUMP BATT`（车里没有手机连热点时也能取数据）
 - 设置页的功能区改为结构化菜单（常用/灯光/驾驶辅助/车身与舒适/高级）+ 联动提醒，
   平铺列表降级为隐藏的真实控件载体；更多页只留研究项

@@ -660,6 +660,7 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 <div class="listrow clickable" data-panel="panelR79"><div><div class="listkey">R79 模式</div><div class="listdesc">选择 R79 改写模式与时序。</div></div><span class="chev">›</span></div>
 <div class="listrow clickable" data-panel="panelVisionControl"><div><div class="listkey">视觉限速控制</div><div class="listdesc">请求关闭视觉限速控制。</div></div><div class="rowRight"><span class="value" id="visionControlRowState">OFF</span><span class="chev">›</span></div></div>
 <div class="listrow clickable" data-panel="panelSummon"><div><div class="listkey">召唤状态</div><div class="listdesc" id="setSumDesc">查看当前召唤会话和状态。</div></div><span class="chev">›</span></div>
+<div class="listrow clickable" data-panel="panelSummonRange" id="summonRangeRow"><div><div class="listkey">无限距离召唤</div><div class="listdesc">把手机坐标换成车辆自身位置，解除约 30 米的召唤距离限制。</div></div><div class="rowRight"><span class="value" id="summonRangeRowState">OFF</span><span class="chev">›</span></div></div>
 <div class="listrow clickable" data-panel="panelCountry" id="countryOverrideSettingsRow"><div><div class="listkey">国家 / 地图</div><div class="listdesc">更改国家和地图信号。</div></div><div class="rowRight"><span class="value" id="countryOverrideRowState">原厂 / 原厂</span><span class="chev">›</span></div></div>
 <div class="listrow clickable" data-panel="panelSmartShift"><div><div class="listkey">SmartShift 自动换挡</div><div class="listdesc">踩刹车 + 打方向自动换挡 · 实验性</div></div><span class="chev">›</span></div>
 </section>
@@ -1119,6 +1120,9 @@ font-size:10px;font-weight:500;color:var(--ink3);padding:2px 0}
 </div></section>
 <section class="panel" id="panelSummon"><div class="panelin"><div class="paneltop"><button aria-label="返回" class="backbtn">‹</button><div class="paneltitle">设置</div></div><div class="panelHero">召唤状态</div><div class="panelSub">查看检测到的召唤活动、挡位和来源信号。</div>
 <section class="card"><div class="body"><div class="r"><span class="rk2">会话</span><span id="sumSession">空闲</span></div><div class="r"><span class="rk2">优先级状态</span><span id="sumPriority">普通</span></div><div class="r"><span class="rk2">配置路由</span><span id="sumRoute">—</span></div><div class="r"><span class="rk2">已确认挡位</span><span id="sumConfirmedGear">—</span></div><div class="r"><span class="rk2">ACA / SPR 数据时效</span><span id="sumSources">—</span></div><div class="r"><span class="rk2">远程启动证据</span><span id="sumStartupEvidence">—</span></div><div class="r"><span class="rk2">R79 手动锁存</span><span id="sumManualLatch">—</span></div><div class="r"><span class="rk2">召唤负载削减</span><span id="sumLoadShedding">—</span></div><div class="r"><span class="rk2">当前 / 最大 TX 队列</span><span id="sumTxQueue">—</span></div><div class="r"><span class="rk2">总削减数 / PARK / READY / ACTIVE</span><span id="sumShed">—</span></div><div class="r"><span class="rk2">R79 重试已计划 / 成功 / 失败 / 次数耗尽</span><span id="sumR79Retry">—</span></div><div class="r"><span class="rk2">紧急刷新 / 重试成功 / 失败</span><span id="sumR79Flush">—</span></div><div class="r"><span class="rk2">接收 0x118 / 0x186 / 0x399 / 0x3F8</span><span id="sumRxIds">—</span></div></div></section>
+</div></section>
+<section class="panel" id="panelSummonRange"><div class="panelin"><div class="paneltop"><button aria-label="返回" class="backbtn">‹</button><div class="paneltitle">驾驶</div></div><div class="panelHero">无限距离召唤</div><div class="panelSub">0x309 车辆位置 → 0x3DB 手机位置 · 保留原厂松手即停。</div>
+<section class="card"><div class="settingToggleRow"><div><div class="listkey">已启用</div><div class="listdesc" id="summonRangeSaveState" role="status">正在载入已保存设置…</div></div><label class="toggle"><input aria-label="无限距离召唤" id="summonRangeToggle" type="checkbox" disabled/><span class="track"></span></label></div><div class="labValueGrid"><div class="labValue"><div class="labValueK">运行状态</div><div class="labValueV" id="summonRangeState">—</div></div><div class="labValue"><div class="labValueK">原厂手机距离</div><div class="labValueV" id="summonRangeStockM">—</div></div><div class="labValue"><div class="labValueK">目标点距离</div><div class="labValueV" id="summonRangeGoalM">—</div></div></div><div class="body"><div class="r"><span class="rk2">车辆位置 0x309</span><span id="summonRangeCarAge">—</span></div><div class="r"><span class="rk2">手机位置 0x3DB</span><span id="summonRangeStockAge">—</span></div><div class="r"><span class="rk2">接收 0x309 / 0x3DB / 0x3DC</span><span id="summonRangeRx">0 / 0 / 0</span></div><div class="r"><span class="rk2">立即改写 / 心跳补发</span><span id="summonRangeTx">0 / 0</span></div><div class="r"><span class="rk2">发送失败 / 让位</span><span id="summonRangeFail">0 / 0</span></div></div><div class="softNote">默认关闭，跨上电保持。开启后车会认为手机就在车旁，召唤时必须全程目视车辆并随时准备松手停止；原厂「松手即停」仍然有效。Model Y L 不支持。</div></section>
 </div></section>
 <section class="panel" id="panelR79"><div class="panelin"><div class="paneltop"><button aria-label="返回" class="backbtn">‹</button><div class="paneltitle">设置</div></div><div class="panelHero">R79 模式</div><div class="panelSub">模式 1 / 2 · 手动 D/R 抑制。</div>
 <section class="card tuUiHidden" id="r79Hw3Wrap"><div class="settingToggleRow"><div><div class="listkey">V12 / V13 HW3</div><div class="listdesc">旧款 Model 3 / Y · 关闭：bit47 强制为 1 · 开启：原厂值</div></div><label class="toggle"><input aria-label="V12 / V13 HW3" id="r79Hw3Toggle" type="checkbox" disabled/><span class="track"></span></label></div><div class="softNote tuUiHidden" id="r79Hw3SaveState" role="status">正在载入已保存设置…</div><div class="body"><div class="r"><span class="rk2">R79 bit47 · RX → TX</span><span id="r79Bit47Value">—</span></div></div></section>
@@ -1856,6 +1860,34 @@ async function updateSummonHeartbeatOverride(){
   finally{summonHeartbeatSaving=false;summonHeartbeatEpoch++;renderSummonHeartbeatOverride(summonHeartbeatSaved)}
 }
 $('summonHeartbeatOverrideToggle').onchange=updateSummonHeartbeatOverride;$('summonHeartbeatOverrideValue').onchange=updateSummonHeartbeatOverride;
+let summonRangeSaved=null,summonRangeSaving=false,summonRangeEpoch=0;
+function summonRangeStateText(state){if(state==='active')return '生效中';if(state==='standby')return '待机';if(state==='unsupported')return '当前车型不支持';if(state==='off')return '已关闭';return state||'—'}
+function renderSummonRange(s){
+  s=s||{};const supported=s.supported===true,enabled=s.enabled===true,state=s.state||'—';
+  const toggle=$('summonRangeToggle');toggle.disabled=summonRangeSaving||!supported;
+  if(!summonRangeSaving)toggle.checked=enabled;
+  $('summonRangeState').textContent=summonRangeStateText(state);
+  $('summonRangeState').className='labValueV '+(state==='active'?'good':state==='standby'?'warn':state==='unsupported'?'bad':'');
+  $('summonRangeStockM').textContent=s.stockValid?((s.stockM||0)+' 米'):'—';
+  $('summonRangeGoalM').textContent=s.goalValid?((s.goalM||0)+' 米'):'—';
+  $('summonRangeCarAge').textContent=s.carValid?fmtAge(s.carAgeMs):'—';
+  $('summonRangeStockAge').textContent=s.stockValid?fmtAge(s.stockAgeMs):'—';
+  $('summonRangeRx').textContent=(s.rx309||0)+' / '+(s.rx3db||0)+' / '+(s.rx3dc||0);
+  $('summonRangeTx').textContent=(s.modified||0)+' / '+(s.hb||0);
+  $('summonRangeFail').textContent=(s.txFail||0)+' / '+(s.skipped||0);
+  $('summonRangeRowState').textContent=!supported?'不支持':(enabled?'ON':'OFF');
+  $('summonRangeSaveState').textContent=!supported?'当前车型不支持（需要 CAN B 为 CHASSIS 的标准 Model 3 / Y）':(enabled?'已开启 · 跨上电保持':'已关闭 · 跨上电保持');
+}
+async function fetchSummonRange(){const epoch=summonRangeEpoch;try{const s=await jget('/api/summon-range/stats');if(epoch!==summonRangeEpoch||summonRangeSaving)return;summonRangeSaved=s;renderSummonRange(s)}catch(e){if(!summonRangeSaved)$('summonRangeSaveState').textContent='状态不可用 · 重试中'}}
+async function updateSummonRange(){
+  if(summonRangeSaving||!summonRangeSaved)return;
+  const enabled=$('summonRangeToggle').checked;
+  summonRangeSaving=true;summonRangeEpoch++;renderSummonRange({...summonRangeSaved,enabled});$('summonRangeSaveState').textContent='应用中…';
+  try{summonRangeSaved=await featurePostJson('/api/summon-range/update?enabled='+(enabled?1:0));renderSummonRange(summonRangeSaved)}
+  catch(e){try{summonRangeSaved=await jget('/api/summon-range/stats')}catch(x){}renderSummonRange(summonRangeSaved);$('summonRangeSaveState').textContent='保存失败 · 已恢复为已保存的设置'}
+  finally{summonRangeSaving=false;summonRangeEpoch++;renderSummonRange(summonRangeSaved)}
+}
+$('summonRangeToggle').onchange=updateSummonRange;
 let r79ApSaved=null,r79ApSaving=false,r79ApEpoch=0;
 function renderR79ApControl(s,force=false){
   if(!s)return;
@@ -2277,7 +2309,7 @@ async function fetchLabSnapshot(){const s=await fetchPageSnapshot('lab-lite');if
 async function fetchSettingsSnapshot(){const s=await fetchPageSnapshot('settings-lite');if(s){renderSettingsLite(s);settingsLiteValid=true}}
 async function fetchHeartbeat(){await fetchPageSnapshot('heartbeat')}
 if($('countryOverrideMode'))$('countryOverrideMode').onchange=()=>updateCountryOverrideMode('countryMode');if($('countryMapMode'))$('countryMapMode').onchange=()=>updateCountryOverrideMode('mapMode');
-const pollLast={driverMonitoringRecovery:0,isaSuppressionRecovery:0,nag:0,blink:0,sum:0,sys:0,s3:0,ulc:0,autoLc:0,country:0,r79:0,humanLab:0,pedalMap:0,driverMon:0,summonHeartbeat:0,homeSnap:0,labSnap:0,settingsSnap:0,heartbeat:0};
+const pollLast={driverMonitoringRecovery:0,isaSuppressionRecovery:0,nag:0,blink:0,sum:0,sys:0,s3:0,ulc:0,autoLc:0,country:0,r79:0,humanLab:0,pedalMap:0,driverMon:0,summonHeartbeat:0,summonRange:0,homeSnap:0,labSnap:0,settingsSnap:0,heartbeat:0};
 function activePanelId(){return document.querySelector('.panel.show')?.id||''}
 function pollDue(k,ms,fn,now,force=false){if(force||now-pollLast[k]>=ms){pollLast[k]=now;fn()}}
 function pollTick(force=false){
@@ -2287,6 +2319,7 @@ function pollTick(force=false){
     if(p==='panelNag')pollDue('nag',800,fetchNag,now,force);
     else if(p==='panelBlink')pollDue('blink',800,fetchBlink,now,force);
     else if(p==='panelSummon')pollDue('sum',800,fetchSum,now,force);
+    else if(p==='panelSummonRange')pollDue('summonRange',800,fetchSummonRange,now,force);
     else if(p==='panelR79')pollDue('r79',800,fetchR79,now,force);
     else if(p==='panelTlssc')pollDue('sum',1200,fetchSum,now,force);
     else if(p==='panelDiag'){pollDue('sys',1600,fetchSys,now,force);pollDue('s3',1500,fetchS3,now,force);pollDue('bootrec',4000,fetchBootRecorder,now,force);pollDue('batt',8000,fetchBattery,now,force)}

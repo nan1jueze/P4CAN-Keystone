@@ -4203,6 +4203,30 @@ static void httpSummonTlsscNoaBlock() {
     server.send(200, "application/json", summonStatsToJson());
 }
 
+static void httpSummonRangeStats() {
+  server.send(200, "application/json", sruStatsToJson());
+}
+
+static void httpSummonRangeUpdate() {
+  bool enabled;
+  if (!httpBoolArg("enabled", enabled)) {
+    server.send(400, "application/json",
+                "{\"ok\":false,\"error\":\"invalid enabled\"}");
+    return;
+  }
+  if (enabled && !sruSupported()) {
+    server.send(409, "application/json",
+                "{\"ok\":false,\"error\":\"Unsupported vehicle profile\"}");
+    return;
+  }
+  if (!sruSetEnabled(enabled)) {
+    server.send(503, "application/json",
+                "{\"ok\":false,\"error\":\"Settings could not be saved\"}");
+    return;
+  }
+  server.send(200, "application/json", sruStatsToJson());
+}
+
 static void httpDasTelemetryStats() {
   server.send(200, "application/json", dasTelemetryStatsToJson());
 }
@@ -6100,6 +6124,8 @@ static void webTask(void *arg) {
     server.on("/api/summon/tlssc-disable", HTTP_POST, httpSummonTlsscDisable);
     server.on("/api/summon/tlssc-highway-gate", HTTP_POST, httpSummonTlsscHighwayGate);
     server.on("/api/summon/tlssc-noa-block", HTTP_POST, httpSummonTlsscNoaBlock);
+    server.on("/api/summon-range/stats", HTTP_GET, httpSummonRangeStats);
+    server.on("/api/summon-range/update", HTTP_POST, httpSummonRangeUpdate);
     server.on("/api/blinkA/stats", HTTP_GET, httpBlinkAStats);
     server.on("/api/blinkA/enable", HTTP_POST, httpBlinkAEnable);
     server.on("/api/blinkA/disable", HTTP_POST, httpBlinkADisable);

@@ -70,6 +70,7 @@
 #include "fixed_point_pure.h"
 #include "text_format_arduino.h"
 #include "json_writer_arduino.h"
+#include "summon_range_unlock_pure.h"
 
 // 版本规则（我们自己的体系）：末位每改一次 +1；末位满 10 进中间位、末位归 0；
 // 中间位满 50 进主版本、中间位与末位归 0。例：3.39.3 → 3.39.4 … 3.39.9 → 3.40.0 …
@@ -90,6 +91,9 @@
 #include "can_core.h"
 #include "can_busoff_persistence.h"
 #include "vehicle_logic.h"
+// 无限距离召唤：依赖 can_core.h 的 TX 闸门与 vehicle_logic.h 的召唤准入，
+// 必须排在它们之后、web_api.h / can_runtime.h 之前。
+#include "summon_range_unlock.h"
 #include "automatic_shift/gear_shift_runtime.h"
 #include "continuous_ap_runtime.h"
 #include "captive_portal.h"
@@ -267,6 +271,7 @@ void setup() {
   continuousApControlLoad();
   nagCfgLoad();
   summonCfgLoad();
+  sruLoad();
   ulcCfgLoadAndMigrate();
   retiredLabSpeedSettingsCleanup();
   visionControlCfgLoad();

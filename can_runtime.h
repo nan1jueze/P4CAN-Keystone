@@ -736,6 +736,13 @@ static void canTaskTwai(void* arg) {
             } else if (mux == 0) injectTLSSC(f);
           }
           break;
+        // 无限距离召唤：车辆位置 0x309 / 手机位置 0x3DB / 目标点 0x3DC。
+        // 只在 CAN B 是 CHASSIS 时解析，函数内部再判一次车型。
+        case 0x309:
+        case 0x3DB:
+        case 0x3DC:
+          sruObserveCanB(f);
+          break;
 
         default:
           break;
@@ -774,6 +781,8 @@ static void canTaskTwai(void* arg) {
     // TLSSC 免重启：上电窗口内的 0x331 补发（10 Hz，60 s 或补到上限即停）。
     // 车自己开始发 0x331 后自动让位，不参与原厂帧的重发。
     feifanEapNrTick();
+    // 无限距离召唤：原厂 0x3DB 仍然新鲜时以 10 Hz 补发改写帧。
+    sruTick();
     const uint32_t captureNow = (uint32_t)millis();
     researchCaptureTick(captureNow);
     driverMonitorCaptureTick(captureNow);
